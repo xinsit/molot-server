@@ -3,7 +3,7 @@ const cors = require('cors');
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.static(_dirname));
 
 const users = {}; 
 const ADMIN_TOKEN = "SuperSecretMolotKey123"; 
@@ -38,6 +38,9 @@ app.get('/api/admin/users/:token', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
+app.get('/', (req, res) => {
+    res.sendFile(__dirname + '/admin.html');
+});
 app.listen(PORT, () => {
     console.log(`Сервер запущен на порту ${PORT}`);
 });
