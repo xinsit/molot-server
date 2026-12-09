@@ -10,7 +10,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
 
 const PORT = process.env.PORT || 3000;
-const ADMIN_TOKEN = "SuperSecretMolotKey123"; // СТАРЫЙ КЛЮЧ
+const ADMIN_TOKEN = "SuperSecretMolotKey123"; // Твой ключ
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -92,7 +92,7 @@ app.post('/api/auth/login', (req, res) => {
     res.json({ success: true, user, sessionId });
 });
 
-// ПРОФИЛЬ И СЕССИИ
+// ПРОФИЛЬ
 app.post('/api/profile/update', (req, res) => {
     const { email, name, bio } = req.body;
     const user = findUser(email);
@@ -107,7 +107,7 @@ app.get('/api/sessions/:email', (req, res) => {
     res.json(userSessions);
 });
 
-// ЧАТЫ И СООБЩЕНИЯ
+// ЧАТЫ, ГРУППЫ И КАНАЛЫ
 app.get('/api/users/search', (req, res) => {
     const q = req.query.q?.toLowerCase();
     if (!q) return res.json([]);
@@ -135,6 +135,19 @@ app.post('/api/chats/create-private', (req, res) => {
     res.json({ success: true, chatId });
 });
 
+// СОЗДАНИЕ ГРУПП И КАНАЛОВ
+app.post('/api/chats/create-group', (req, res) => {
+    const { creatorEmail, type, name } = req.body;
+    const chatId = `chat_${uuidv4()}`;
+    db.chats[chatId] = { 
+        id: chatId, type: type || 'group', name: sanitizeHTML(name), 
+        members: [creatorEmail], admins: [creatorEmail] 
+    };
+    db.messages[chatId] = [];
+    res.json({ success: true, chatId });
+});
+
+// СООБЩЕНИЯ (С ОТВЕТАМИ)
 app.get('/api/messages/:chatId', (req, res) => {
     const chat = db.chats[req.params.chatId];
     if (!chat) return res.status(404).json({ error: 'Нет чата' });
@@ -142,12 +155,53 @@ app.get('/api/messages/:chatId', (req, res) => {
 });
 
 app.post('/api/messages/send', (req, res) => {
-    const { chatId, senderEmail, text } = req.body;
+    const { chatId, senderEmail, text, type, media, replyTo } = req.body;
     const user = findUser(senderEmail);
-    if (!db.chats[chatId] || !user) return res.status(404).json({ error: 'Ошибка' });
-    const msg = { id: uuidv4(), senderEmail, senderName: user.name, text: sanitizeHTML(text), timestamp: getTimestamp() };
+    const chat = db.chats[chatId];
+    
+    if (!chat || !user) return res.status(404).json({ error: 'Ошибка' });
+    if (chat.type === 'channel' && !chat.admins.includes(senderEmail)) return res.status(403).json({ error: 'Только админы' });
+
+    const msg = { 
+        id: uuidv4(), senderEmail, senderName: user.name, 
+        text: text ? sanitizeHTML(text) : null, 
+        type: type || 'text', media: media || null, replyTo: replyTo || null,
+        reactions: {}, timestamp: getTimestamp() 
+    };
     db.messages[chatId].push(msg);
     res.status(201).json({ success: true, message: msg });
+});
+
+// РЕАКЦИИ
+app.post('/api/messages/react', (req, res) => {
+    const { chatId, messageId, email, emoji } = req.body;
+    const msgs = db.messages[chatId];
+    if (!msgs) return res.status(404).json({ error: 'Нет чата' });
+
+    const msg = msgs.find(m => m.id === messageId);
+    if (!msg) return res.status(404).json({ error: 'Нет сообщения' });
+
+    if (!msg.reactions) msg.reactions = {};
+    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+
+    const idx = msg.reactions[emoji].indexOf(email);
+    if (idx === -1) msg.reactions[emoji].push(email);
+    else { msg.reactions[emoji].splice(idx, 1); if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji]; }
+
+    res.json({ success: true, reactions: msg.reactions });
+});
+
+// УДАЛЕНИЕ
+app.post('/api/messages/delete', (req, res) => {
+    const { chatId, messageId, email } = req.body;
+    const msgs = db.messages[chatId];
+    if (!msgs) return res.status(404).json({ error: 'Нет сообщений' });
+
+    const idx = msgs.findIndex(m => m.id === messageId);
+    if (idx === -1) return res.status(404).json({ error: 'Нет сообщения' });
+
+    msgs.splice(idx, 1);
+    res.json({ success: true });
 });
 
 // АДМИНКА
@@ -163,7 +217,7 @@ app.post('/api/admin/give-stars', (req, res) => {
     else res.status(404).json({ error: 'Нет юзера' });
 });
 
-// СТАТИКА И ЗАПУСК (ВСЕГДА В КОНЦЕ!)
+// СТАТИКА И ЗАПУСК
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
 app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
 
