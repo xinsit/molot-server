@@ -445,3 +445,106 @@ server.listen(PORT, () => {
     console.log(`[MOLOTGRAM] Client App: http://localhost:${PORT}/client`);
     console.log(`===========================================`);
 });
+// ПОИСК И ЧАТЫ
+app.get('/api/users/search', (req, res) => {
+    const q = req.query.q?.replace('@', '').toLowerCase();
+    if (!q) return res.json([]);
+    const results = Object.values(db.users)
+        .filter(u => u.username.includes(q) || u.name.toLowerCase().includes(q))
+        .slice(0, 20)
+        .map(u => ({ email: u.email, name: u.name, username: u.username, avatar: u.avatar, isOnline: u.isOnline }));
+    res.json(results);
+});
+
+app.get('/api/chats/:email', (req, res) => {
+    const email = req.params.email;
+    const myChats = Object.values(db.chats).filter(c => c.members.includes(email));
+    
+    const formatted = myChats.map(c => {
+        const msgs = db.messages[c.id] || [];
+        const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+        let data = { ...c, lastMessage: lastMsg };
+        
+        if (c.type === 'private') {
+            const partner = findUser(c.members.find(m => m !== email));
+            if (partner) {
+                data.name = partner.name;
+                data.avatar = partner.avatar;
+                data.isOnline = partner.isOnline;
+                data.username = partner.username;
+            } else {
+                data.name = 'Удален';
+            }
+        }
+        return data;
+    });
+
+    formatted.sort((a, b) => (b.lastMessage?.timestamp || 0) - (a.lastMessage?.timestamp || 0));
+    res.json(formatted);
+});
+
+app.post('/api/chats/create-private', (req, res) => {
+    const { creatorEmail, targetEmail } = req.body;
+    if (!findUser(creatorEmail) || !findUser(targetEmail)) return res.status(404).json({ error: 'Юзер не найден' });
+    
+    const chatId = [creatorEmail, targetEmail].sort().join('_');
+    if (!db.chats[chatId]) {
+        db.chats[chatId] = { id: chatId, type: 'private', members: [creatorEmail, targetEmail] };
+        db.messages[chatId] = [];
+    }
+    res.json({ success: true, chatId });
+});
+
+// СООБЩЕНИЯ
+app.get('/api/messages/:chatId', (req, res) => {
+    const chat = db.chats[req.params.chatId];
+    if (!chat) return res.status(404).json({ error: 'Чат не найден' });
+    
+    const msgs = db.messages[req.params.chatId] || [];
+    if (req.query.email) {
+        msgs.forEach(m => { if (m.senderEmail !== req.query.email) m.isRead = true; });
+    }
+    res.json({ chat, messages: msgs });
+});
+
+app.post('/api/messages/send', (req, res) => {
+    const { chatId, senderEmail, text } = req.body;
+    const chat = db.chats[chatId];
+    const user = findUser(senderEmail);
+    if (!chat || !user) return res.status(404).json({ error: 'Ошибка данных' });
+
+    const newMessage = {
+        id: uuidv4(), senderEmail, senderName: user.name,
+        senderAvatar: user.avatar, text: sanitizeHTML(text),
+        type: 'text', timestamp: getTimestamp(), isRead: false
+    };
+
+    if (!db.messages[chatId]) db.messages[chatId] = [];
+    db.messages[chatId].push(newMessage);
+    if (db.messages[chatId].length > 2000) db.messages[chatId].shift();
+
+    res.status(201).json({ success: true, message: newMessage });
+});
+
+// АДМИНКА
+app.get('/api/admin/logs/:token', (req, res) => {
+    if (req.params.token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Доступ запрещен' });
+    res.json(db.logs);
+});
+
+app.post('/api/admin/give-stars', (req, res) => {
+    const { adminToken, targetEmail, amount } = req.body;
+    if (adminToken !== ADMIN_TOKEN) return res.status(403).json({ error: 'Вы не Дуров' });
+    
+    const user = findUser(targetEmail);
+    if (!user) return res.status(404).json({ error: 'Юзер не найден' });
+
+    user.stars = (user.stars || 0) + parseInt(amount);
+    res.json({ success: true, newBalance: user.stars });
+});
+
+// ОТДАЧА ФАЙЛОВ
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
+app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
+
+server.listen(PORT, () => console.log(`[MolotGram] Server started on ${PORT}`));
