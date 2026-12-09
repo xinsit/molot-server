@@ -138,8 +138,8 @@
             </div>
             <div id="form-reg" class="hidden">
                 <input type="text" id="reg-name" class="input-control" placeholder="Имя">
-                <input type="text" id="reg-user" class="input-control" placeholder="username (от 5 символов)">
-                <input type="password" id="reg-pass" class="input-control" placeholder="Пароль (от 5 символов)">
+                <input type="text" id="reg-user" class="input-control" placeholder="username">
+                <input type="password" id="reg-pass" class="input-control" placeholder="Пароль">
                 <button class="btn" onclick="handleRegister()">Создать</button>
             </div>
             <div id="auth-err"></div>
@@ -371,7 +371,7 @@
         state.chats = await res.json();
         $('chat-list').innerHTML = state.chats.map(c => {
             const lastMsg = c.lastMessage ? (c.lastMessage.text || 'Медиа') : 'Нет сообщений';
-            const icon = c.type === 'group' ? '👥 ' : (c.type === 'channel' ? '📢 ' : '');
+            const icon = c.type === 'В разроботке' ? '👥 ' : (c.type === 'В разроботке' ? '📢 ' : '');
             return `<div class="chat-item ${state.currentChat?.id === c.id ? 'active' : ''}" onclick="openChat('${c.id}')">
                 <div class="avatar">${getAvatar(c.name, c.avatar)}</div>
                 <div class="chat-details"><div class="chat-name">${icon}${c.name}</div><div class="chat-last">${lastMsg}</div></div>
@@ -383,7 +383,7 @@
         state.currentChat = state.chats.find(c => c.id === id);
         if(!state.currentChat) return;
         $('chat-area').classList.add('open');
-        const icon = state.currentChat.type === 'group' ? '👥 ' : (state.currentChat.type === 'channel' ? '📢 ' : '');
+        const icon = state.currentChat.type === 'В разроботке' ? '👥 ' : (state.currentChat.type === 'В разроботке' ? '📢 ' : '');
         $('chat-name').innerText = icon + state.currentChat.name;
         $('chat-avatar').innerHTML = getAvatar(state.currentChat.name, state.currentChat.avatar);
         if (state.currentChat.type === 'private') { $('audio-call-btn').style.display = 'block'; $('video-call-btn').style.display = 'block'; }
@@ -578,7 +578,7 @@
             const username = $('admin-username').value;
             const res = await fetch(`${API}/api/admin/verify`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ token, username, verify: true }) });
             const data = await res.json();
-            if (data.success) showToast('Галочка выдана!'); else showToast(data.error, 'error');
+            if (data.success) showToast('Ах ты хитрый какой'); else showToast(data.error, 'error');
         }
 
         // --- ЗВОНКИ ---
