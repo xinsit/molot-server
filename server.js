@@ -2,208 +2,218 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const { v4: uuidv4 } = require('uuid');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' }, maxHttpBufferSize: 2e7 });
-
 const PORT = process.env.PORT || 3000;
+const ADMIN_TOKEN = "SuperSecretMolotKey123";
 
 app.use(express.json({ limit: '20mb' }));
 app.use(express.static(__dirname));
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
+const db = {
+    users: {},
+    chats: {},
+    messages: {},
+    gifts: {
+        'rose': { name: 'Роза', emoji: '🌹', price: 15, stock: 15 },
+        'doll': { name: 'Кукла', emoji: '🪆', price: 50, stock: 5 }
+    },
+    purchases: [],
+    logs: [],
+    onlineUsers: {}
+};
 
-const users = {};
-const messages = {};
+const getTime = () => Date.now();
+const clean = (s) => !s ? '' : s.toString().replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
-function getChatId(u1, u2) {
-  if (u1 === u2) return `saved__${u1}`;
-  return [u1, u2].sort().join('__');
+function getIP(req) {
+    const fwd = req.headers['x-forwarded-for'];
+    return fwd ? fwd.split(',')[0].trim() : req.socket.remoteAddress || 'Unknown';
 }
+
+// SOCKET.IO (Мгновенные сообщения, звонки, онлайн)
 io.on('connection', (socket) => {
-  socket.on('login', ({ username, name, avatar, bio }) => {
-    const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (!cleanUser) return;
+    socket.on('login', ({ username, name, avatar, bio }) => {
+        const un = username.trim().toLowerCase();
+        if (!/^[a-z0-9_]{5,32}$/.test(un)) return socket.emit('system_error', 'Неверный юзернейм');
 
-    if (!users[cleanUser]) {
-      users[cleanUser] = {
-        username: cleanUser,
-        name: name || cleanUser,
-        avatar: avatar || '',
-        bio: bio || 'В сети MolotGram',
-        socketId: socket.id,
-        online: true,
-        lastSeen: 'в сети'
-      };
-    } else {
-      users[cleanUser].socketId = socket.id;
-      users[cleanUser].online = true;
-      users[cleanUser].lastSeen = 'в сети';
-      if (name) users[cleanUser].name = name;
-      if (avatar) users[cleanUser].avatar = avatar;
-      if (bio) users[cleanUser].bio = bio;
-    }
+        if (!db.users[un]) {
+            db.users[un] = { 
+                username: un, name: name || un, avatar: avatar || '', 
+                bio: bio || 'В сети MolotGram', online: false, 
+                lastSeen: 'давно', stars: 100 // Даем 100 звезд при входе
+            };
+            const savedId = `saved__${un}`;
+            db.chats[savedId] = { id: savedId, type: 'saved', name: 'Избранное', members: [un] };
+            db.messages[savedId] = [];
+        } else {
+            if (name) db.users[un].name = name;
+            if (bio !== undefined) db.users[un].bio = bio;
+            if (avatar !== undefined) db.users[un].avatar = avatar;
+        }
 
-    socket.username = cleanUser;
-    socket.emit('login_success', users[cleanUser]);
-    io.emit('users_list', Object.values(users));
-  });
-
-  socket.on('update_profile', ({ name, avatar, bio }) => {
-    const u = users[socket.username];
-    if (!u) return;
-    if (name) u.name = name;
-    if (bio !== undefined) u.bio = bio;
-    if (avatar !== undefined) u.avatar = avatar;
-    socket.emit('login_success', u);
-    io.emit('users_list', Object.values(users));
-  });
-
-  socket.on('get_messages', ({ withUser }) => {
-    if (!socket.username) return;
-    const chatId = getChatId(socket.username, withUser);
-    const chatMsgs = messages[chatId] || [];
-    
-    let updated = false;
-    chatMsgs.forEach(m => {
-      if (m.to === socket.username && !m.read) {
-        m.read = true;
-        updated = true;
-      }
+        socket.username = un;
+        socket.emit('login_success', db.users[un]);
+        io.emit('users_list', Object.values(db.users));
     });
 
-    socket.emit('chat_history', { withUser, messages: chatMsgs });
-    if (updated && users[withUser]?.socketId) {
-      io.to(users[withUser].socketId).emit('messages_read', { byUser: socket.username });
-    }
-  });
-
-  socket.on('mark_read', ({ withUser }) => {
-    if (!socket.username) return;
-    const chatId = getChatId(socket.username, withUser);
-    const chatMsgs = messages[chatId] || [];
-    chatMsgs.forEach(m => {
-      if (m.to === socket.username) m.read = true;
+    socket.on('user_connected', () => {
+        if (socket.username && db.users[socket.username]) {
+            db.onlineUsers[socket.username] = socket.id;
+            db.users[socket.username].online = true;
+            db.users[socket.username].lastSeen = 'в сети';
+            io.emit('users_list', Object.values(db.users));
+        }
     });
-    if (users[withUser]?.socketId) {
-      io.to(users[withUser].socketId).emit('messages_read', { byUser: socket.username });
-    }
-  });
 
-  socket.on('typing', ({ to, isTyping }) => {
-    if (!socket.username || !users[to]?.socketId) return;
-    io.to(users[to].socketId).emit('peer_typing', { from: socket.username, isTyping });
-  });
-  socket.on('send_message', ({ to, type, content, replyTo }) => {
-    if (!socket.username || !content) return;
-    const chatId = getChatId(socket.username, to);
-    if (!messages[chatId]) messages[chatId] = [];
+    socket.on('update_profile', (data) => {
+        const u = db.users[socket.username];
+        if (!u) return;
+        if (data.name) u.name = data.name;
+        if (data.bio !== undefined) u.bio = data.bio;
+        if (data.avatar !== undefined) u.avatar = data.avatar;
+        socket.emit('login_success', u);
+        io.emit('users_list', Object.values(db.users));
+    });
 
-    const msg = {
-      id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-      sender: socket.username,
-      to,
-      type: type || 'text',
-      content,
-      replyTo: replyTo || null,
-      reactions: {},
-      read: to === socket.username,
-      edited: false,
-      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-    };
-    messages[chatId].push(msg);
+    // ЧАТЫ
+    socket.on('get_chats', () => {
+        if (!socket.username) return;
+        const myChats = Object.values(db.chats).filter(c => c.members.includes(socket.username));
+        const formatted = myChats.map(c => {
+            const msgs = db.messages[c.id] || [];
+            let data = { ...c, lastMessage: msgs[msgs.length - 1] };
+            if (c.type === 'private') {
+                const partner = db.users[c.members.find(m => m !== socket.username)];
+                if (partner) { data.name = partner.name; data.online = partner.online; data.avatar = partner.avatar; }
+            }
+            return data;
+        });
+        socket.emit('chats_list', formatted);
+    });
 
-    socket.emit('new_message', msg);
-    if (to !== socket.username && users[to]?.socketId) {
-      io.to(users[to].socketId).emit('new_message', msg);
-    }
-  });
+    socket.on('create_private', ({ targetUser }) => {
+        if (!socket.username) return;
+        const chatId = [socket.username, targetUser].sort().join('__');
+        if (!db.chats[chatId]) {
+            db.chats[chatId] = { id: chatId, type: 'private', members: [socket.username, targetUser] };
+            db.messages[chatId] = [];
+        }
+        socket.emit('chat_created', chatId);
+    });
 
-  socket.on('react_message', ({ withUser, msgId, emoji }) => {
-    if (!socket.username) return;
-    const chatId = getChatId(socket.username, withUser);
-    const msg = (messages[chatId] || []).find(m => m.id === msgId);
-    if (!msg) return;
+    socket.on('create_group', ({ type, name }) => {
+        if (!socket.username) return;
+        const chatId = `chat_${uuidv4()}`;
+        db.chats[chatId] = { id: chatId, type, name, members: [socket.username], admins: [socket.username] };
+        db.messages[chatId] = [];
+        socket.emit('chat_created', chatId);
+    });
 
-    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
-    const idx = msg.reactions[emoji].indexOf(socket.username);
-    if (idx > -1) {
-      msg.reactions[emoji].splice(idx, 1);
-      if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
-    } else {
-      msg.reactions[emoji].push(socket.username);
-    }
+    // СООБЩЕНИЯ (Мгновенная доставка через сокеты)
+    socket.on('get_messages', ({ chatId }) => {
+        if (!db.chats[chatId]) return;
+        socket.emit('chat_history', { chatId, messages: db.messages[chatId] || [] });
+    });
 
-    socket.emit('message_updated', { withUser, msg });
-    if (withUser !== socket.username && users[withUser]?.socketId) {
-      io.to(users[withUser].socketId).emit('message_updated', { withUser: socket.username, msg });
-    }
-  });
+    socket.on('send_message', ({ chatId, text, replyTo }) => {
+        if (!socket.username || !db.chats[chatId]) return;
+        const chat = db.chats[chatId];
+        
+        const msg = {
+            id: uuidv4(), sender: socket.username, senderName: db.users[socket.username].name,
+            text: clean(text), replyTo: replyTo || null, reactions: {}, timestamp: getTime()
+        };
+        db.messages[chatId].push(msg);
 
-  socket.on('edit_message', ({ withUser, msgId, newText }) => {
-    if (!socket.username || !newText.trim()) return;
-    const chatId = getChatId(socket.username, withUser);
-    const msg = (messages[chatId] || []).find(m => m.id === msgId && m.sender === socket.username && m.type === 'text');
-    if (!msg) return;
+        // Мгновенная рассылка всем участникам
+        chat.members.forEach(member => {
+            if (db.onlineUsers[member]) {
+                io.to(db.onlineUsers[member]).emit('new_message', { chatId, message: msg });
+            }
+        });
+    });
 
-    msg.content = newText.trim();
-    msg.edited = true;
+    socket.on('react_message', ({ chatId, msgId, emoji }) => {
+        const msg = db.messages[chatId]?.find(m => m.id === msgId);
+        if (!msg) return;
+        if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+        const idx = msg.reactions[emoji].indexOf(socket.username);
+        if (idx > -1) msg.reactions[emoji].splice(idx, 1);
+        else msg.reactions[emoji].push(socket.username);
 
-    socket.emit('message_updated', { withUser, msg });
-    if (withUser !== socket.username && users[withUser]?.socketId) {
-      io.to(users[withUser].socketId).emit('message_updated', { withUser: socket.username, msg });
-    }
-  });
+        const chat = db.chats[chatId];
+        chat.members.forEach(member => {
+            if (db.onlineUsers[member]) io.to(db.onlineUsers[member]).emit('message_updated', { chatId, msg });
+        });
+    });
 
-  socket.on('delete_message', ({ withUser, msgId }) => {
-    if (!socket.username) return;
-    const chatId = getChatId(socket.username, withUser);
-    if (!messages[chatId]) return;
-    messages[chatId] = messages[chatId].filter(m => m.id !== msgId);
+    socket.on('delete_message', ({ chatId, msgId }) => {
+        if (!db.messages[chatId]) return;
+        db.messages[chatId] = db.messages[chatId].filter(m => m.id !== msgId);
+        const chat = db.chats[chatId];
+        chat.members.forEach(member => {
+            if (db.onlineUsers[member]) io.to(db.onlineUsers[member]).emit('message_deleted', { chatId, msgId });
+        });
+    });
 
-    socket.emit('message_deleted', { withUser, msgId });
-    if (withUser !== socket.username && users[withUser]?.socketId) {
-      io.to(users[withUser].socketId).emit('message_deleted', { withUser: socket.username, msgId });
-    }
-  });
+    // ПОДАРКИ
+    socket.on('buy_gift', ({ giftId }) => {
+        if (!socket.username) return;
+        const user = db.users[socket.username];
+        const gift = db.gifts[giftId];
+        
+        if (!gift) return socket.emit('system_error', 'Такого подарка нет');
+        if (gift.stock <= 0) return socket.emit('system_error', 'Подарки кончились!');
+        if (user.stars < gift.price) return socket.emit('system_error', 'Недостаточно звезд!');
 
-  socket.on('call_user', ({ to, offer, isVideo }) => {
-    const target = users[to];
-    const caller = users[socket.username];
-    if (target && target.online) {
-      io.to(target.socketId).emit('incoming_call', {
-        from: socket.username,
-        callerName: caller ? caller.name : socket.username,
-        offer,
-        isVideo
-      });
-    } else {
-      socket.emit('call_error', 'Пользователь сейчас не в сети');
-    }
-  });
+        user.stars -= gift.price;
+        gift.stock--;
+        db.purchases.push({ id: uuidv4(), username: socket.username, giftId, time: getTime() });
 
-  socket.on('answer_call', ({ to, answer }) => {
-    if (users[to]?.socketId) io.to(users[to].socketId).emit('call_answered', { answer });
-  });
+        socket.emit('gift_bought', { gift, user });
+        io.emit('users_list', Object.values(db.users));
+        socket.emit('gifts_updated', db.gifts);
+    });
 
-  socket.on('ice_candidate', ({ to, candidate }) => {
-    if (users[to]?.socketId) io.to(users[to].socketId).emit('ice_candidate', { candidate });
-  });
+    socket.on('get_gifts', () => {
+        socket.emit('gifts_updated', db.gifts);
+    });
 
-  socket.on('end_call', ({ to }) => {
-    if (users[to]?.socketId) io.to(users[to].socketId).emit('call_ended');
-  });
+    // ЗВОНКИ (WebRTC)
+    socket.on('call_user', ({ to, offer, isVideo }) => {
+        const target = db.users[to];
+        if (target && db.onlineUsers[to]) {
+            io.to(db.onlineUsers[to]).emit('incoming_call', {
+                from: socket.username, callerName: db.users[socket.username].name, offer, isVideo
+            });
+        }
+    });
+    socket.on('answer_call', ({ to, answer }) => {
+        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('call_answered', { answer });
+    });
+    socket.on('ice_candidate', ({ to, candidate }) => {
+        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('ice_candidate', { candidate });
+    });
+    socket.on('end_call', ({ to }) => {
+        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('call_ended');
+    });
 
-  socket.on('disconnect', () => {
-    if (socket.username && users[socket.username]) {
-      users[socket.username].online = false;
-      users[socket.username].lastSeen = 'был(а) в ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-      io.emit('users_list', Object.values(users));
-    }
-  });
+    socket.on('disconnect', () => {
+        if (socket.username && db.users[socket.username]) {
+            db.users[socket.username].online = false;
+            db.users[socket.username].lastSeen = 'был(а) недавно';
+            delete db.onlineUsers[socket.username];
+            io.emit('users_list', Object.values(db.users));
+        }
+    });
 });
 
-server.listen(PORT, () => console.log(`MolotGram running on ${PORT}`));
+// СТАТИКА
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
+app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
+
+server.listen(PORT, () => console.log(`Server started on ${PORT}`));
