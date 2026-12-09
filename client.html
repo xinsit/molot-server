@@ -473,3 +473,212 @@
     </style>
 </head>
 <body>
+<!-- ЭКРАН АВТОРИЗАЦИИ -->
+<div id="auth-screen">
+    <div class="auth-box">
+        <h2 style="text-align: center; margin-bottom: 24px; font-size: 28px; font-weight: 800; color: var(--accent);">MolotGram</h2>
+        
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('login')" id="tab-login">Вход</div>
+            <div class="tab" onclick="switchTab('reg')" id="tab-reg">Регистрация</div>
+        </div>
+
+        <!-- Форма входа -->
+        <div id="form-login">
+            <input type="email" id="login-email" class="input-control" placeholder="Email">
+            <input type="password" id="login-pass" class="input-control" placeholder="Пароль">
+            <button class="btn" onclick="handleLogin()">Войти в систему</button>
+        </div>
+
+        <!-- Форма регистрации -->
+        <div id="form-reg" class="hidden">
+            <input type="text" id="reg-name" class="input-control" placeholder="Ваше имя">
+            <input type="text" id="reg-user" class="input-control" placeholder="@юзернейм (мин. 5 символов)">
+            <input type="email" id="reg-email" class="input-control" placeholder="Email">
+            <input type="password" id="reg-pass" class="input-control" placeholder="Пароль (мин. 6 символов)">
+            <button class="btn" onclick="handleRegister()">Создать аккаунт</button>
+        </div>
+        
+        <div id="auth-err" class="auth-err"></div>
+    </div>
+</div>
+
+<!-- ПРИЛОЖЕНИЕ -->
+<div id="app" class="hidden">
+    
+    <!-- САЙДБАР -->
+    <div id="sidebar">
+        <div class="sidebar-header">
+            <div class="flex items-center" style="gap: 10px;">
+                <div class="avatar" id="my-avatar"></div>
+                <div class="user-info">
+                    <h4 id="my-name"></h4>
+                    <p id="my-user"></p>
+                </div>
+            </div>
+            <div class="flex" style="gap: 8px;">
+                <button class="btn" style="width: 40px; height: 40px; padding: 0; border-radius: 50%;" onclick="openModal('search-modal')">
+                    <i class="fas fa-search"></i>
+                </button>
+                <button class="btn" style="width: 40px; height: 40px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid var(--border-color);" onclick="openModal('settings-modal')">
+                    <i class="fas fa-cog"></i>
+                </button>
+            </div>
+        </div>
+        <div id="chat-list"></div>
+    </div>
+
+    <!-- ОКНО ЧАТА -->
+    <div id="chat-area">
+        <div class="chat-header">
+            <div class="flex items-center" style="gap: 10px;">
+                <button class="back-btn" onclick="closeChat()"><i class="fas fa-arrow-left"></i></button>
+                <div class="avatar" id="chat-avatar"></div>
+                <div class="chat-header-info">
+                    <h4 id="chat-name">Выберите чат</h4>
+                    <p id="chat-status"></p>
+                </div>
+            </div>
+            <div class="flex" style="gap: 8px;">
+                <button class="btn" id="call-btn" style="width: 40px; height: 40px; padding: 0; border-radius: 50%; display: none;" onclick="startCall()">
+                    <i class="fas fa-phone"></i>
+                </button>
+            </div>
+        </div>
+        
+        <div class="messages" id="messages"></div>
+        
+        <div class="input-area hidden" id="input-area">
+            <input type="text" id="msg-input" class="input-control" placeholder="Написать сообщение..." onkeypress="if(event.key==='Enter') sendMessage()">
+            <button class="btn send-btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+</div>
+
+<!-- МОДАЛКА ПОИСКА -->
+<div class="modal" id="search-modal">
+    <div class="modal-content">
+        <div class="modal-header">Поиск людей</div>
+        <input type="text" class="input-control" placeholder="Введите @юзернейм или имя..." oninput="searchUsers(this.value)">
+        <div id="search-results" style="max-height: 250px; overflow-y: auto; margin-bottom: 15px;"></div>
+        <button class="btn" style="background: transparent; color: var(--text-muted);" onclick="closeModal('search-modal')">Закрыть</button>
+    </div>
+</div>
+
+<!-- МОДАЛКА НАСТРОЕК -->
+<div class="modal" id="settings-modal">
+    <div class="modal-content">
+        <div class="modal-header">Настройки профиля</div>
+        <div style="text-align: center; margin-bottom: 15px;">
+            <div class="avatar" id="settings-avatar" style="width: 80px; height: 80px; font-size: 32px; margin: 0 auto;"></div>
+        </div>
+        <input type="text" id="settings-name" class="input-control" placeholder="Имя">
+        <input type="text" id="settings-bio" class="input-control" placeholder="О себе">
+        <button class="btn" onclick="saveSettings()">Сохранить изменения</button>
+        <button class="btn" style="background: transparent; color: var(--text-muted); margin-top: 10px;" onclick="closeModal('settings-modal')">Закрыть</button>
+    </div>
+</div>
+
+<!-- ЭКРАН ЗВОНКА -->
+<div id="call-screen" class="hidden">
+    <video id="remote-video" autoplay></video>
+    <video id="local-video" autoplay muted></video>
+    <div class="call-controls">
+        <button class="end-btn" onclick="endCall()"><i class="fas fa-phone-slash"></i></button>
+    </div>
+</div>
+
+<script>
+    // Инициализация подключений и состояния
+    const API = window.location.origin;
+    const socket = io(API);
+    let state = { 
+        user: null, 
+        chats: [], 
+        currentChat: null,
+        typingTimeout: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const getAvatar = (name, img) => img ? `<img src="${img}">` : (name ? name[0].toUpperCase() : '?');
+
+    // === ЛОГИКА ПЕРЕКЛЮЧЕНИЯ ВКЛАДОК ===
+    function switchTab(tab) {
+        $('auth-err').innerText = '';
+        $('tab-login').classList.toggle('active', tab === 'login');
+        $('tab-reg').classList.toggle('active', tab === 'reg');
+        
+        if (tab === 'login') {
+            $('form-login').classList.remove('hidden');
+            $('form-reg').classList.add('hidden');
+        } else {
+            $('form-login').classList.add('hidden');
+            $('form-reg').classList.remove('hidden');
+        }
+    }
+
+    // === ЛОГИКА ВХОДА ===
+    async function handleLogin() {
+        const email = $('login-email').value.trim();
+        const pass = $('login-pass').value;
+        if (!email || !pass) return $('auth-err').innerText = 'Заполните все поля';
+
+        $('auth-err').style.color = 'var(--accent)';
+        $('auth-err').innerText = 'Загрузка...';
+        
+        try {
+            const res = await fetch(`${API}/api/auth/login`, {
+                method: 'POST', 
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ email, password: pass })
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                state.user = data.user;
+                initApp();
+            } else {
+                $('auth-err').style.color = 'var(--danger)';
+                $('auth-err').innerText = data.error;
+            }
+        } catch(e) {
+            $('auth-err').style.color = 'var(--danger)';
+            $('auth-err').innerText = 'Ошибка сети. Сервер спит?';
+        }
+    }
+
+    // === ЛОГИКА РЕГИСТРАЦИИ ===
+    async function handleRegister() {
+        const name = $('reg-name').value.trim();
+        const user = $('reg-user').value.trim();
+        const email = $('reg-email').value.trim();
+        const pass = $('reg-pass').value;
+        
+        if (!name || !user || !email || !pass) return $('auth-err').innerText = 'Заполните все поля';
+        if (user.replace('@','').length < 5) return $('auth-err').innerText = 'Юзернейм от 5 символов';
+
+        $('auth-err').style.color = 'var(--accent)';
+        $('auth-err').innerText = 'Создание аккаунта...';
+
+        try {
+            const res = await fetch(`${API}/api/auth/register`, {
+                method: 'POST', 
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ name, username: user, email, password: pass })
+            });
+            const data = await res.json();
+            
+            if (data.success) {
+                $('auth-err').style.color = 'var(--success)';
+                $('auth-err').innerText = 'Успешно! Теперь войдите.';
+                switchTab('login');
+                $('login-email').value = email;
+            } else {
+                $('auth-err').style.color = 'var(--danger)';
+                $('auth-err').innerText = data.error;
+            }
+        } catch(e) {
+            $('auth-err').style.color = 'var(--danger)';
+            $('auth-err').innerText = 'Ошибка сети';
+        }
+    }
