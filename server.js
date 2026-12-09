@@ -1,20 +1,20 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const http = require('http');
+const { Server } = require("socket.io");
 
 const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: "*" } });
+
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname)));
 
-const db = {
-    users: {},
-    chats: {},
-    logs: []
-};
-
+const db = { users: {}, chats: {}, logs: [] };
 const ADMIN_TOKEN = "SuperSecretMolotKey123";
 const generateId = () => Math.random().toString(36).substr(2, 9);
 const getTimestamp = () => Date.now();
@@ -25,7 +25,15 @@ function logAction(type, message, email = 'System') {
     if (db.logs.length > 300) db.logs.shift();
 }
 
-// --- АВТОРИЗАЦИЯ ---
+// --- СИГНАЛЬНЫЙ СЕРВЕР ДЛЯ ЗВОНКОВ ---
+io.on("connection", (socket) => {
+    socket.on("join", (email) => { socket.join(email); });
+    socket.on("callUser", (data) => { io.to(data.userToCall).emit("callUser", data); });
+    socket.on("answerCall", (data) => { io.to(data.to).emit("callAccepted", data.signal); });
+    socket.on("endCall", (data) => { io.to(data.to).emit("callEnded"); });
+});
+
+// --- API АВТОРИЗАЦИИ ---
 app.post('/api/auth/register', (req, res) => {
     try {
         const { email, password, name, username } = req.body;
@@ -36,7 +44,7 @@ app.post('/api/auth/register', (req, res) => {
         if (cleanUn.length < 5) return res.status(400).json({ error: 'Юзернейм от 5 символов' });
         if (Object.values(db.users).find(u => u.username === cleanUn)) return res.status(400).json({ error: 'Юзернейм занят' });
 
-        db.users[email] = { email, password, name: sanitize(name), username: cleanUn, bio: 'В сети MolotGram', avatar: null, lastSeen: getTimestamp() };
+        db.users[email] = { email, password, name: sanitize(name), username: cleanUn, bio: 'В сети MolotGram', avatar: null, lastSeen: getTimestamp(), theme: 'dark' };
         
         const savedId = `saved_${email}`;
         db.chats[savedId] = { id: savedId, type: 'saved', name: 'Избранное', members: [email], messages: [] };
@@ -58,7 +66,21 @@ app.post('/api/auth/login', (req, res) => {
     } catch (e) { res.status(500).json({ error: 'Ошибка сервера' }); }
 });
 
-// --- ЧАТЫ И ПОИСК ---
+app.post('/api/profile/update', (req, res) => {
+    try {
+        const { email, name, bio, theme } = req.body;
+        const user = db.users[email];
+        if (!user) return res.status(404).json({ error: 'Нет юзера' });
+
+        if (name) user.name = sanitize(name);
+        if (bio !== undefined) user.bio = sanitize(bio);
+        if (theme) user.theme = theme;
+
+        res.json({ success: true, user });
+    } catch (e) { res.status(500).json({ error: 'Ошибка' }); }
+});
+
+// --- API ЧАТОВ ---
 app.get('/api/chats/:email', (req, res) => {
     try {
         const userChats = Object.values(db.chats).filter(c => c.members.includes(req.params.email));
@@ -95,7 +117,7 @@ app.get('/api/users/search', (req, res) => {
     } catch (e) { res.status(500).json({ error: 'Ошибка' }); }
 });
 
-// --- СООБЩЕНИЯ ---
+// --- API СООБЩЕНИЙ ---
 app.get('/api/messages/:chatId', (req, res) => {
     try {
         const chat = db.chats[req.params.chatId];
@@ -139,4 +161,4 @@ app.post('/api/admin/give-stars', (req, res) => {
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
 app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
 
-app.listen(PORT, () => console.log(`Server started on port ${PORT}`));
+server.listen(PORT, () => console.log(`Server started on port ${PORT}`));
