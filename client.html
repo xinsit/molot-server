@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MolotGram</title>
+    <style>
+        body { background: #17212b; color: white; font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .box { background: #232e3c; padding: 20px; border-radius: 10px; width: 300px; }
+        input, button { width: 100%; padding: 10px; margin-top: 10px; border-radius: 5px; border: none; box-sizing: border-box; }
+        input { background: #0e1621; color: white; border: 1px solid #2b5278; }
+        button { background: #2b5278; color: white; cursor: pointer; font-weight: bold; }
+        .hidden { display: none; }
+        .stars { color: #f1c40f; font-weight: bold; font-size: 20px; text-align: center; margin-top: 15px; }
+    </style>
+</head>
+<body>
+    <div class="box" id="authBox">
+        <h2 style="text-align:center;">MolotGram</h2>
+        <input type="text" id="username" placeholder="Логин">
+        <input type="password" id="password" placeholder="Пароль">
+        <button onclick="register()">Зарегистрироваться</button>
+        <button onclick="login()" style="background:#3a6b9e; margin-top:5px;">Войти</button>
+        <div id="msg" style="color:red; text-align:center; margin-top:10px; font-size:12px;"></div>
+    </div>
+
+    <div class="box hidden" id="mainBox">
+        <h2 style="text-align:center;">Привет, <span id="myName"></span>!</h2>
+        <div class="stars">⭐ <span id="myStars">0</span> звёзд</div>
+        <button onclick="location.reload()" style="background:#e74c3c; margin-top:20px;">Выйти</button>
+    </div>
+
+    <script>
+        const API = window.location.origin;
+
+        async function register() {
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            if(!u || !p) return showMsg("Введите логин и пароль");
+            
+            const res = await fetch(`${API}/api/register`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: u, password: p})
+            });
+            const data = await res.json();
+            if(data.success) showMsg("Аккаунт создан! Теперь нажмите Войти.", "green");
+            else showMsg(data.error);
+        }
+
+        async function login() {
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            if(!u || !p) return showMsg("Введите логин и пароль");
+
+            const res = await fetch(`${API}/api/login`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: u, password: p})
+            });
+            const data = await res.json();
+            
+            if(data.success) {
+                document.getElementById('authBox').classList.add('hidden');
+                document.getElementById('mainBox').classList.remove('hidden');
+                document.getElementById('myName').innerText = data.username;
+                document.getElementById('myStars').innerText = data.stars;
+            } else {
+                showMsg(data.error);
+            }
+        }
+
+        function showMsg(text, color="red") {
+            const m = document.getElementById('msg');
+            m.style.color = color;
+            m.innerText = text;
+        }
+    </script>
+</body>
+</html>
