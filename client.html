@@ -6,141 +6,93 @@
     <title>MolotGram</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        /* --- CSS ПЕРЕМЕННЫЕ ДЛЯ ТЕМ --- */
-        :root, [data-theme="dark"] {
-            --bg: #0f172a; --panel: #1e293b; --border: #334155;
-            --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6;
-            --bubble-in: #1e293b; --bubble-out: #2563eb; --danger: #ef4444;
-        }
-        [data-theme="light"] {
-            --bg: #f1f5f9; --panel: #ffffff; --border: #e2e8f0;
-            --text: #0f172a; --muted: #64748b; --accent: #2563eb;
-            --bubble-in: #ffffff; --bubble-out: #e0f2fe; --danger: #dc2626;
-        }
-        [data-theme="amoled"] {
-            --bg: #000000; --panel: #09090b; --border: #27272a;
-            --text: #f4f4f5; --muted: #a1a1aa; --accent: #3b82f6;
-            --bubble-in: #18181b; --bubble-out: #2563eb; --danger: #ef4444;
-        }
-
-        /* --- СБРОС СТИЛЕЙ --- */
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, sans-serif; }
-        body { background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; transition: background 0.3s; }
+        /* Базовые цвета */
+        :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --danger: #ef4444; }
         
-        /* --- УТИЛИТЫ --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
+        body { background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+        
+        /* Утилиты */
         .hidden { display: none !important; }
-        .avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #3b82f6, #8b5cf6); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 18px; overflow: hidden; flex-shrink: 0; color: white; }
+        .avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; overflow: hidden; flex-shrink: 0;}
         .avatar img { width: 100%; height: 100%; object-fit: cover; }
-        
-        /* --- АВТОРИЗАЦИЯ --- */
-        #auth-screen { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
-        .auth-box { background: var(--panel); border: 1px solid var(--border); border-radius: 24px; padding: 30px; width: 100%; max-width: 400px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
-        .auth-tabs { display: flex; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
-        .auth-tab { flex: 1; padding: 12px; text-align: center; cursor: pointer; color: var(--muted); font-weight: 500; }
-        .auth-tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
-        .input-group { margin-bottom: 16px; }
-        .input-control { width: 100%; padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--text); font-size: 15px; outline: none; }
+        .btn { padding: 12px; border-radius: 10px; border: none; background: var(--accent); color: white; font-weight: bold; cursor: pointer; width: 100%; font-size: 16px; margin-top: 10px;}
+        .btn:active { transform: scale(0.98); }
+        .input-control { width: 100%; padding: 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); color: white; font-size: 16px; outline: none; margin-bottom: 10px;}
         .input-control:focus { border-color: var(--accent); }
-        .username-status { font-size: 12px; margin-top: 6px; font-weight: 500; display: none; }
-        .username-status.ok { display: block; color: #22c55e; }
-        .username-status.bad { display: block; color: var(--danger); }
-        .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; background: var(--accent); color: white; font-size: 16px; font-weight: 600; cursor: pointer; }
-        .error-msg { color: var(--danger); font-size: 13px; margin-top: 12px; text-align: center; min-height: 18px; }
 
-        /* --- ОСНОВНОЕ ПРИЛОЖЕНИЕ --- */
+        /* ЭКРАН АВТОРИЗАЦИИ */
+        #auth-screen { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
+        .auth-box { background: var(--panel); padding: 30px; border-radius: 20px; width: 100%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; color: var(--muted); font-weight: bold; }
+        .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+        #auth-err { color: var(--danger); font-size: 13px; text-align: center; margin-top: 10px; min-height: 18px; }
+
+        /* ПРИЛОЖЕНИЕ */
         #app { display: flex; width: 100%; height: 100%; }
-        #sidebar { width: 360px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-        .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
-        .user-info { flex: 1; min-width: 0; cursor: pointer; }
-        .user-info h3 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .user-info p { font-size: 13px; color: var(--muted); }
-        .icon-btn { background: transparent; border: none; color: var(--muted); font-size: 18px; cursor: pointer; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-        .icon-btn:hover { background: rgba(128,128,128,0.1); color: var(--text); }
-        .search-container { padding: 12px 16px; }
-        .search-control { width: 100%; padding: 10px 16px; border-radius: 20px; background: var(--bg); border: 1px solid var(--border); color: var(--text); outline: none; }
+        
+        /* Сайдбар */
+        #sidebar { width: 350px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .sidebar-header { padding: 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
         #chat-list { flex: 1; overflow-y: auto; }
-        .chat-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; border-left: 3px solid transparent; }
-        .chat-item:hover { background: rgba(128,128,128,0.05); }
-        .chat-item.active { background: rgba(59, 130, 246, 0.1); border-left-color: var(--accent); }
-        .chat-details { flex: 1; min-width: 0; }
-        .chat-name-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
-        .chat-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .chat-time { font-size: 12px; color: var(--muted); }
-        .chat-last-msg { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 4px; }
-        .unread-badge { background: var(--accent); color: white; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: bold; margin-left: auto; }
+        .chat-item { padding: 15px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; align-items: center; gap: 10px; }
+        .chat-item:hover, .chat-item.active { background: rgba(59,130,246,0.1); border-left: 3px solid var(--accent); }
+        
+        /* Чат */
+        #chat-area { flex: 1; display: flex; flex-direction: column; position: relative; }
+        .chat-header { padding: 15px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+        .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { max-width: 80%; padding: 10px 15px; border-radius: 15px; background: var(--panel); word-wrap: break-word;}
+        .msg.my { background: var(--accent); align-self: flex-end; }
+        .msg-sender { font-size: 12px; font-weight: bold; margin-bottom: 4px; opacity: 0.8;}
 
-        /* --- ЧАТ --- */
-        #chat-area { flex: 1; display: flex; flex-direction: column; background: var(--bg); position: relative; }
-        .chat-header { padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--panel); display: flex; align-items: center; gap: 16px; }
-        .chat-header-info h3 { font-size: 16px; font-weight: 600; }
-        .chat-header-info p { font-size: 13px; color: var(--accent); font-weight: 500; }
-        #messages-container { flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
-        .message-row { display: flex; width: 100%; }
-        .message-row.outgoing { justify-content: flex-end; }
-        .message-bubble { max-width: 75%; padding: 12px 16px; border-radius: 16px; background: var(--bubble-in); border-bottom-left-radius: 4px; word-wrap: break-word; cursor: pointer; position: relative; }
-        .message-row.outgoing .message-bubble { background: var(--bubble-out); color: white; border-bottom-left-radius: 16px; border-bottom-right-radius: 4px; }
-        .message-sender { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
-        .message-meta { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 4px; font-size: 11px; color: var(--muted); }
-        .message-row.outgoing .message-meta { color: rgba(255,255,255,0.7); }
+        /* Ввод */
+        .input-area { padding: 15px; background: var(--panel); display: flex; gap: 10px; }
+        .input-area input { margin: 0; }
+        .input-area button { width: 50px; margin: 0; }
 
-        /* --- ПОЛЕ ВВОДА --- */
-        .input-area { padding: 16px 24px; background: var(--panel); border-top: 1px solid var(--border); display: flex; gap: 12px; align-items: center; }
-        .input-wrapper { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 24px; display: flex; padding: 8px 16px; }
-        .message-input { flex: 1; background: transparent; border: none; color: var(--text); font-size: 15px; resize: none; max-height: 120px; outline: none; padding: 8px 0; }
-        .send-btn { background: var(--accent); color: white; border: none; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-
-        /* --- МОДАЛКИ И КОНТЕКСТНОЕ МЕНЮ --- */
-        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
-        .modal-overlay.active { display: flex; }
-        .modal-content { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 450px; padding: 24px; max-height: 90vh; overflow-y: auto; }
-        .settings-tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
-        .settings-tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; color: var(--muted); font-weight: 600; }
-        .settings-tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
-        .theme-btn { padding: 10px 15px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; margin-right: 10px; background: var(--bg); color: var(--text); }
-        .theme-btn.active { border-color: var(--accent); }
-
-        #context-menu { position: absolute; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); display: none; z-index: 3000; flex-direction: column; min-width: 150px; }
-        .context-item { padding: 10px 15px; cursor: pointer; font-size: 14px; display: flex; align-items: center; gap: 10px; }
-        .context-item:hover { background: rgba(128,128,128,0.1); }
-        .context-item.danger { color: var(--danger); }
+        /* Модалки */
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+        .modal.active { display: flex; }
+        .modal-content { background: var(--panel); width: 100%; max-width: 400px; padding: 25px; border-radius: 15px; }
 
         @media (max-width: 768px) {
-            #sidebar { width: 100%; position: absolute; z-index: 10; height: 100%; }
-            #chat-area { width: 100%; position: absolute; z-index: 20; transform: translateX(100%); transition: 0.3s; }
+            #sidebar { width: 100%; }
+            #chat-area { position: absolute; inset: 0; transform: translateX(100%); transition: 0.3s; background: var(--bg); }
             #chat-area.open { transform: translateX(0); }
-            .back-btn { display: flex !important; }
+            .back-btn { display: block; }
         }
-        .back-btn { display: none; }
+        .back-btn { display: none; background: none; border: none; color: white; font-size: 20px; margin-right: 10px; cursor: pointer;}
     </style>
 </head>
-<body data-theme="dark">
+<body>
 
     <!-- ЭКРАН ВХОДА -->
     <div id="auth-screen">
         <div class="auth-box">
-            <h1 style="text-align: center; font-size: 28px; font-weight: 800; color: var(--accent); margin-bottom: 20px;">MolotGram</h1>
-            <div class="auth-tabs">
-                <div class="auth-tab active" onclick="switchTab('login')" id="tab-login">Вход</div>
-                <div class="auth-tab" onclick="switchTab('register')" id="tab-register">Регистрация</div>
+            <h2 style="text-align: center; margin-bottom: 20px; color: var(--accent);">MolotGram</h2>
+            
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('login')" id="tab-login">Вход</div>
+                <div class="tab" onclick="switchTab('reg')" id="tab-reg">Регистрация</div>
             </div>
 
             <div id="form-login">
-                <div class="input-group"><input type="email" id="login-email" class="input-control" placeholder="Email"></div>
-                <div class="input-group"><input type="password" id="login-password" class="input-control" placeholder="Пароль"></div>
+                <input type="email" id="login-email" class="input-control" placeholder="Email">
+                <input type="password" id="login-pass" class="input-control" placeholder="Пароль">
                 <button class="btn" onclick="handleLogin()">Войти</button>
             </div>
 
-            <div id="form-register" class="hidden">
-                <div class="input-group"><input type="text" id="reg-name" class="input-control" placeholder="Имя"></div>
-                <div class="input-group">
-                    <input type="text" id="reg-username" class="input-control" placeholder="@юзернейм (мин. 5)" oninput="checkUsername(this.value, 'status-reg')">
-                    <div class="username-status" id="status-reg"></div>
-                </div>
-                <div class="input-group"><input type="email" id="reg-email" class="input-control" placeholder="Email"></div>
-                <div class="input-group"><input type="password" id="reg-password" class="input-control" placeholder="Пароль"></div>
+            <div id="form-reg" class="hidden">
+                <input type="text" id="reg-name" class="input-control" placeholder="Имя">
+                <input type="text" id="reg-user" class="input-control" placeholder="@юзернейм (мин. 5 символов)">
+                <input type="email" id="reg-email" class="input-control" placeholder="Email">
+                <input type="password" id="reg-pass" class="input-control" placeholder="Пароль">
                 <button class="btn" onclick="handleRegister()">Создать аккаунт</button>
             </div>
-            <div id="auth-error" class="error-msg"></div>
+
+            <div id="auth-err"></div>
         </div>
     </div>
 
@@ -148,168 +100,221 @@
     <div id="app" class="hidden">
         <div id="sidebar">
             <div class="sidebar-header">
-                <div class="avatar" id="my-avatar" onclick="openModal('settings-modal')"></div>
-                <div class="user-info" onclick="openModal('settings-modal')">
-                    <h3 id="my-name"></h3>
-                    <p id="my-username"></p>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <div class="avatar" id="my-avatar"></div>
+                    <div>
+                        <h4 id="my-name" style="font-size: 15px;"></h4>
+                        <p style="font-size: 12px; color: var(--muted);" id="my-user"></p>
+                    </div>
                 </div>
-                <button class="icon-btn" onclick="openModal('search-modal')"><i class="fas fa-search"></i></button>
-            </div>
-            <div class="search-container">
-                <input type="text" class="search-control" placeholder="Поиск чатов..." oninput="filterChats(this.value)">
+                <button class="btn" style="width: 40px; height: 40px; border-radius: 50%; padding: 0; margin:0;" onclick="openModal('search-modal')"><i class="fas fa-search"></i></button>
             </div>
             <div id="chat-list"></div>
         </div>
 
         <div id="chat-area">
             <div class="chat-header">
-                <button class="icon-btn back-btn" onclick="closeMobileChat()"><i class="fas fa-arrow-left"></i></button>
-                <div class="avatar" id="chat-header-avatar"></div>
-                <div class="chat-header-info" style="flex: 1;">
-                    <h3 id="chat-header-name">Выберите чат</h3>
-                    <p id="chat-header-status"></p>
-                </div>
+                <button class="back-btn" onclick="closeChat()"><i class="fas fa-arrow-left"></i></button>
+                <div class="avatar" id="chat-avatar"></div>
+                <h4 id="chat-name">Выберите чат</h4>
             </div>
-            <div id="messages-container"></div>
-            <div class="input-area" id="input-area" style="display: none;">
-                <button class="icon-btn" onclick="document.getElementById('file-input').click()"><i class="fas fa-paperclip"></i></button>
-                <input type="file" id="file-input" accept="image/*" style="display: none;" onchange="handleImageUpload(event)">
-                <div class="input-wrapper">
-                    <textarea class="message-input" id="message-input" placeholder="Сообщение..." rows="1" oninput="handleTyping()" onkeydown="handleEnter(event)"></textarea>
-                </div>
-                <button class="send-btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+            <div class="messages" id="messages"></div>
+            <div class="input-area hidden" id="input-area">
+                <input type="text" id="msg-input" class="input-control" placeholder="Сообщение..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button class="btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
             </div>
         </div>
     </div>
 
-    <!-- КОНТЕКСТНОЕ МЕНЮ -->
-    <div id="context-menu">
-        <div class="context-item" onclick="reactToMsg('👍')">👍 Реакция</div>
-        <div class="context-item" onclick="deleteMsg()" id="ctx-delete"><i class="fas fa-trash"></i> Удалить</div>
-    </div>
-
-    <!-- НАСТРОЙКИ -->
-    <div class="modal-overlay" id="settings-modal">
-        <div class="modal-content">
-            <div class="settings-tabs">
-                <div class="settings-tab active" onclick="switchSettingsTab('profile', event)">Профиль</div>
-                <div class="settings-tab" onclick="switchSettingsTab('themes', event)">Темы</div>
-            </div>
-
-            <div id="settings-profile">
-                <div style="text-align: center; margin-bottom: 15px;">
-                    <div class="avatar" id="settings-avatar" style="width: 80px; height: 80px; margin: 0 auto; font-size: 30px;"></div>
-                </div>
-                <div class="input-group"><input type="text" id="settings-name" class="input-control" placeholder="Имя"></div>
-                <div class="input-group">
-                    <input type="text" id="settings-username" class="input-control" placeholder="Юзернейм (мин. 5)" oninput="checkUsername(this.value, 'status-settings')">
-                    <div class="username-status" id="status-settings"></div>
-                </div>
-                <button class="btn" onclick="saveSettings()">Сохранить</button>
-            </div>
-
-            <div id="settings-themes" class="hidden">
-                <p style="margin-bottom: 10px; color: var(--muted);">Выберите тему:</p>
-                <button class="theme-btn active" id="btn-theme-dark" onclick="changeTheme('dark')">🌙 Тёмная</button>
-                <button class="theme-btn" id="btn-theme-light" onclick="changeTheme('light')">☀️ Светлая</button>
-                <button class="theme-btn" id="btn-theme-amoled" onclick="changeTheme('amoled')">🖤 AMOLED</button>
-            </div>
-            <button class="btn" style="background: transparent; color: var(--muted); margin-top: 15px;" onclick="closeModal('settings-modal')">Закрыть</button>
-        </div>
-    </div>
-
-    <!-- ПОИСК -->
-    <div class="modal-overlay" id="search-modal">
+    <!-- МОДАЛКА ПОИСКА -->
+    <div class="modal" id="search-modal">
         <div class="modal-content">
             <h3 style="margin-bottom: 15px;">Поиск людей</h3>
-            <input type="text" id="global-search-input" class="input-control" placeholder="Введите @юзернейм..." oninput="globalSearch(this.value)">
-            <div id="global-search-results" style="max-height: 300px; overflow-y: auto; margin-top: 10px;"></div>
-            <button class="btn" style="background: transparent; color: var(--muted); margin-top: 15px;" onclick="closeModal('search-modal')">Закрыть</button>
+            <input type="text" class="input-control" placeholder="@юзернейм..." oninput="searchUsers(this.value)">
+            <div id="search-results" style="max-height: 200px; overflow-y: auto; margin-bottom: 10px;"></div>
+            <button class="btn" style="background: transparent; color: var(--muted);" onclick="closeModal('search-modal')">Закрыть</button>
         </div>
     </div>
 
     <script>
-        const API_URL = window.location.origin;
-        let state = { user: null, chats: [], currentChat: null, contextMsg: null };
+        const API = window.location.origin;
+        let state = { user: null, chats: [], currentChat: null };
 
         const $ = (id) => document.getElementById(id);
-        const formatTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const getAvatarHtml = (name, avatar) => avatar ? `<img src="${avatar}">` : (name ? name.charAt(0).toUpperCase() : '?');
+        const getAvatar = (name, img) => img ? `<img src="${img}">` : (name ? name[0].toUpperCase() : '?');
 
-        // --- АВТОРИЗАЦИЯ ---
+        // --- ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК ---
         function switchTab(tab) {
-            $('auth-error').textContent = '';
+            $('auth-err').innerText = '';
             $('tab-login').classList.toggle('active', tab === 'login');
-            $('tab-register').classList.toggle('active', tab === 'register');
+            $('tab-reg').classList.toggle('active', tab === 'reg');
+            
             if (tab === 'login') {
                 $('form-login').classList.remove('hidden');
-                $('form-register').classList.add('hidden');
+                $('form-reg').classList.add('hidden');
             } else {
                 $('form-login').classList.add('hidden');
-                $('form-register').classList.remove('hidden');
+                $('form-reg').classList.remove('hidden');
             }
         }
 
-        let checkTimer;
-        function checkUsername(val, statusId) {
-            const el = $(statusId);
-            clearTimeout(checkTimer);
-            if (!val || val.replace('@', '').length < 5) {
-                el.className = val.length > 0 ? 'username-status bad' : 'username-status';
-                el.innerText = val.length > 0 ? '❌ Минимум 5 символов' : '';
-                return;
-            }
-            el.className = 'username-status ok';
-            el.innerText = 'Проверка...';
+        // --- АВТОРИЗАЦИЯ ---
+        async function handleLogin() {
+            const email = $('login-email').value.trim();
+            const pass = $('login-pass').value;
+            if (!email || !pass) return $('auth-err').innerText = 'Заполните поля';
+
+            $('auth-err').innerText = 'Загрузка...';
             
-            checkTimer = setTimeout(async () => {
-                try {
-                    const res = await fetch(`${API_URL}/api/auth/check-username/${val}`);
-                    const data = await res.json();
-                    if (data.available) {
-                        el.className = 'username-status ok';
-                        el.innerText = '✅ Свободен';
-                    } else {
-                        el.className = 'username-status bad';
-                        el.innerText = '❌ Занят';
-                    }
-                } catch(e) {}
-            }, 300);
+            try {
+                const res = await fetch(`${API}/api/auth/login`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email, password: pass })
+                });
+                const data = await res.json();
+                
+                if (data.success) {
+                    state.user = data.user;
+                    initApp();
+                } else {
+                    $('auth-err').innerText = data.error;
+                }
+            } catch(e) {
+                $('auth-err').innerText = 'Сервер спит или ошибка сети';
+            }
         }
 
         async function handleRegister() {
             const name = $('reg-name').value.trim();
-            const username = $('reg-username').value.trim();
+            const user = $('reg-user').value.trim();
             const email = $('reg-email').value.trim();
-            const password = $('reg-password').value;
+            const pass = $('reg-pass').value;
+            
+            if (!name || !user || !email || !pass) return $('auth-err').innerText = 'Заполните поля';
+            if (user.replace('@','').length < 5) return $('auth-err').innerText = 'Юзернейм от 5 символов';
 
-            if (!name || !username || !email || !password) return $('auth-error').textContent = 'Заполните все поля';
-            if (username.replace('@', '').length < 5) return $('auth-error').textContent = 'Минимум 5 символов';
+            $('auth-err').innerText = 'Создание...';
 
             try {
-                const res = await fetch(`${API_URL}/api/auth/register`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, username, email, password })
+                const res = await fetch(`${API}/api/auth/register`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ name, username: user, email, password: pass })
                 });
                 const data = await res.json();
+                
                 if (data.success) {
+                    alert('Аккаунт создан! Теперь войдите.');
                     switchTab('login');
                     $('login-email').value = email;
-                    $('auth-error').style.color = '#22c55e';
-                    $('auth-error').textContent = 'Успешно! Войдите.';
                 } else {
-                    $('auth-error').style.color = 'var(--danger)';
-                    $('auth-error').textContent = data.error;
+                    $('auth-err').innerText = data.error;
                 }
             } catch(e) {
-                $('auth-error').textContent = 'Ошибка сети';
+                $('auth-err').innerText = 'Сервер спит';
             }
         }
 
-        async function handleLogin() {
-            const email = $('login-email').value.trim();
-            const password = $('login-password').value;
-            if (!email || !password) return $('auth-error').textContent = 'Заполните поля';
+        // --- ПРИЛОЖЕНИЕ ---
+        function initApp() {
+            $('auth-screen').style.display = 'none';
+            $('app').classList.remove('hidden');
+            
+            $('my-name').innerText = state.user.name;
+            $('my-user').innerText = '@' + state.user.username;
+            $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
 
+            loadChats();
+            setInterval(loadChats, 3000);
+        }
+
+        async function loadChats() {
             try {
-                const res = await fetch(`${API_URL}/api/
+                const res = await fetch(`${API}/api/chats/${state.user.email}`);
+                state.chats = await res.json();
+                $('chat-list').innerHTML = state.chats.map(c => `
+                    <div class="chat-item ${state.currentChat?.id === c.id ? 'active' : ''}" onclick="openChat('${c.id}')">
+                        <div class="avatar">${getAvatar(c.name, c.avatar)}</div>
+                        <div><b>${c.name}</b></div>
+                    </div>
+                `).join('');
+            } catch(e) {}
+        }
+
+        function openChat(id) {
+            state.currentChat = state.chats.find(c => c.id === id);
+            if(!state.currentChat) return;
+            
+            $('chat-area').classList.add('open');
+            $('chat-name').innerText = state.currentChat.name;
+            $('chat-avatar').innerHTML = getAvatar(state.currentChat.name, state.currentChat.avatar);
+            $('input-area').classList.remove('hidden');
+            loadMessages();
+        }
+
+        function closeChat() {
+            $('chat-area').classList.remove('open');
+            state.currentChat = null;
+            loadChats();
+        }
+
+        async function loadMessages() {
+            if (!state.currentChat) return;
+            try {
+                const res = await fetch(`${API}/api/messages/${state.currentChat.id}?email=${state.user.email}`);
+                const chat = await res.json();
+                $('messages').innerHTML = chat.messages.map(m => `
+                    <div class="msg ${m.senderEmail === state.user.email ? 'my' : ''}">
+                        ${m.senderEmail !== state.user.email ? `<div class="msg-sender">${m.senderName}</div>` : ''}
+                        ${m.text}
+                    </div>
+                `).join('');
+                $('messages').scrollTop = $('messages').scrollHeight;
+            } catch(e) {}
+        }
+
+        async function sendMessage() {
+            const text = $('msg-input').value.trim();
+            if (!text || !state.currentChat) return;
+            $('msg-input').value = '';
+            
+            try {
+                await fetch(`${API}/api/messages/send`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ chatId: state.currentChat.id, senderEmail: state.user.email, text })
+                });
+                loadMessages();
+            } catch(e) {}
+        }
+
+        // --- ПОИСК ---
+        async function searchUsers(val) {
+            if (!val) return $('search-results').innerHTML = '';
+            try {
+                const res = await fetch(`${API}/api/users/search?q=${val}`);
+                const users = await res.json();
+                $('search-results').innerHTML = users.map(u => `
+                    <div style="padding:10px; border-bottom:1px solid var(--border); cursor:pointer;" onclick="startChat('${u.email}')">
+                        <b>${u.name}</b> <span style="color:var(--muted); font-size:12px;">@${u.username}</span>
+                    </div>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function startChat(email) {
+            try {
+                const res = await fetch(`${API}/api/chats/create-private`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ creatorEmail: state.user.email, targetEmail: email })
+                });
+                const data = await res.json();
+                closeModal('search-modal');
+                await loadChats();
+                openChat(data.chatId);
+            } catch(e) {}
+        }
+
+        function openModal(id) { $(id).classList.add('active'); }
+        function closeModal(id) { $(id).classList.remove('active'); }
+    </script>
+</body>
+</html>
