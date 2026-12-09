@@ -682,3 +682,283 @@
             $('auth-err').innerText = 'Ошибка сети';
         }
     }
+        // === ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ ===
+        function initApp() {
+            $('auth-screen').style.display = 'none';
+            $('app').classList.remove('hidden');
+            
+            $('my-name').innerText = state.user.name;
+            $('my-user').innerText = '@' + state.user.username;
+            $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
+
+            // Подключаемся к сокету для звонков
+            socket.emit("join", state.user.email);
+            
+            loadChats();
+            // Обновляем чаты каждые 3 секунды (поллинг)
+            setInterval(loadChats, 3000);
+        }
+
+        // === ЗАГРУЗКА СПИСКА ЧАТОВ ===
+        async function loadChats() {
+            try {
+                const res = await fetch(`${API}/api/chats/${state.user.email}`);
+                state.chats = await res.json();
+                
+                $('chat-list').innerHTML = state.chats.map(c => {
+                    const lastMsg = c.lastMessage ? c.lastMessage.text : 'Нет сообщений';
+                    const online = c.isOnline ? '<span class="online-dot"></span>' : '';
+                    
+                    return `
+                    <div class="chat-item ${state.currentChat?.id === c.id ? 'active' : ''}" onclick="openChat('${c.id}')">
+                        <div class="avatar">${getAvatar(c.name, c.avatar)}</div>
+                        <div class="chat-details">
+                            <div class="chat-name">${c.name} ${online}</div>
+                            <div class="chat-last-msg">${lastMsg}</div>
+                        </div>
+                    </div>
+                `}).join('');
+            } catch(e) {
+                console.error('Ошибка загрузки чатов', e);
+            }
+        }
+
+        // === ОТКРЫТИЕ ЧАТА ===
+        function openChat(id) {
+            state.currentChat = state.chats.find(c => c.id === id);
+            if(!state.currentChat) return;
+            
+            $('chat-area').classList.add('open');
+            $('chat-name').innerText = state.currentChat.name;
+            $('chat-avatar').innerHTML = getAvatar(state.currentChat.name, state.currentChat.avatar);
+            $('chat-status').innerText = state.currentChat.type === 'private' ? (state.currentChat.isOnline ? 'В сети' : 'Был(а) недавно') : 'Группа';
+            $('input-area').classList.remove('hidden');
+            
+            // Показываем кнопку звонка только для личных чатов
+            if (state.currentChat.type === 'private') {
+                $('call-btn').style.display = 'flex';
+            } else {
+                $('call-btn').style.display = 'none';
+            }
+
+            loadMessages();
+        }
+
+        function closeChat() {
+            $('chat-area').classList.remove('open');
+            state.currentChat = null;
+            loadChats();
+        }
+
+        // === ЗАГРУЗКА СООБЩЕНИЙ ===
+        async function loadMessages() {
+            if (!state.currentChat) return;
+            try {
+                const res = await fetch(`${API}/api/messages/${state.currentChat.id}?email=${state.user.email}`);
+                const chat = await res.json();
+                
+                const container = $('messages');
+                const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 100;
+
+                container.innerHTML = chat.messages.map(m => {
+                    const isMy = m.senderEmail === state.user.email;
+                    const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    
+                    return `
+                    <div class="msg-wrapper ${isMy ? 'my' : ''}">
+                        <div class="msg-bubble">
+                            ${!isMy ? `<div class="msg-sender">${m.senderName}</div>` : ''}
+                            <div>${m.text}</div>
+                            <span class="msg-time">${time}</span>
+                        </div>
+                    </div>
+                `}).join('');
+
+                if (isAtBottom) {
+                    container.scrollTop = container.scrollHeight;
+                }
+            } catch(e) {}
+        }
+
+        // === ОТПРАВКА СООБЩЕНИЯ ===
+        async function sendMessage() {
+            const input = $('msg-input');
+            const text = input.value.trim();
+            if (!text || !state.currentChat) return;
+            
+            input.value = '';
+            try {
+                await fetch(`${API}/api/messages/send`, {
+                    method: 'POST', 
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ 
+                        chatId: state.currentChat.id, 
+                        senderEmail: state.user.email, 
+                        text: text 
+                    })
+                });
+                loadMessages();
+                loadChats(); // Обновляем последнее сообщение в списке
+            } catch(e) {}
+        }
+
+        // === ПОИСК ПОЛЬЗОВАТЕЛЕЙ ===
+        async function searchUsers(val) {
+            if (!val) return $('search-results').innerHTML = '';
+            try {
+                const res = await fetch(`${API}/api/users/search?q=${val}`);
+                const users = await res.json();
+                
+                $('search-results').innerHTML = users.map(u => `
+                    <div style="padding:12px; border-bottom:1px solid var(--border-color); cursor:pointer; display:flex; gap:10px; align-items:center;" onclick="startChat('${u.email}')">
+                        <div class="avatar" style="width:40px; height:40px; font-size:14px;">${getAvatar(u.name, u.avatar)}</div>
+                        <div>
+                            <div style="font-weight:600;">${u.name}</div>
+                            <div style="font-size:12px; color:var(--text-muted);">@${u.username}</div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch(e) {}
+        }
+
+        async function startChat(email) {
+            try {
+                const res = await fetch(`${API}/api/chats/create-private`, {
+                    method: 'POST', 
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ creatorEmail: state.user.email, targetEmail: email })
+                });
+                const data = await res.json();
+                
+                closeModal('search-modal');
+                await loadChats();
+                openChat(data.chatId);
+            } catch(e) {}
+        }
+
+        // === НАСТРОЙКИ ===
+        function openModal(id) { 
+            if(id === 'settings-modal') {
+                $('settings-name').value = state.user.name;
+                $('settings-bio').value = state.user.bio || '';
+                $('settings-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
+            }
+            $(id).classList.add('active'); 
+        }
+
+        function closeModal(id) { $(id).classList.remove('active'); }
+
+        async function saveSettings() {
+            const name = $('settings-name').value.trim();
+            const bio = $('settings-bio').value.trim();
+            
+            if(!name) return alert('Имя не может быть пустым');
+
+            try {
+                const res = await fetch(`${API}/api/profile/update`, {
+                    method: 'POST', 
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email: state.user.email, name, bio })
+                });
+                const data = await res.json();
+                
+                if(data.success) {
+                    state.user = data.user;
+                    $('my-name').innerText = state.user.name;
+                    closeModal('settings-modal');
+                    loadChats(); // Обновить имя в чатах
+                }
+            } catch(e) {
+                alert('Ошибка сохранения');
+            }
+        }
+
+        // ==========================================
+        // ЛОГИКА ЗВОНКОВ (WEBRTC)
+        // ==========================================
+        let localStream = null;
+        const peer = new RTCPeerConnection({ 
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] 
+        });
+
+        // Получение видеопотока от собеседника
+        peer.ontrack = (event) => { 
+            $('remote-video').srcObject = event.streams[0]; 
+        };
+
+        async function startCall() {
+            if (!state.currentChat || state.currentChat.type !== 'private') {
+                return alert('Звонки доступны только в личных чатах');
+            }
+            
+            const partnerEmail = state.currentChat.members.find(m => m !== state.user.email);
+            if(!partnerEmail) return;
+
+            try {
+                // Запрашиваем доступ к камере и микрофону
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                $('local-video').srcObject = localStream;
+                
+                // Добавляем наши треки в соединение
+                localStream.getTracks().forEach(t => peer.addTrack(t, localStream));
+
+                $('call-screen').classList.remove('hidden');
+                
+                // Создаем оффер и отправляем собеседнику
+                const offer = await peer.createOffer();
+                await peer.setLocalDescription(offer);
+
+                socket.emit("callUser", { 
+                    userToCall: partnerEmail, 
+                    signalData: offer, 
+                    from: state.user.email, 
+                    name: state.user.name 
+                });
+            } catch(e) { 
+                alert("Разрешите доступ к камере и микрофону в браузере"); 
+            }
+        }
+
+        function endCall() {
+            if (localStream) {
+                localStream.getTracks().forEach(t => t.stop());
+            }
+            peer.close();
+            $('call-screen').classList.add('hidden');
+        }
+
+        // Входящий звонок
+        socket.on("callUser", async (data) => {
+            const accept = confirm(`Входящий видеозвонок от ${data.name}. Принять?`);
+            if (accept) {
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    $('local-video').srcObject = localStream;
+                    localStream.getTracks().forEach(t => peer.addTrack(t, localStream));
+
+                    $('call-screen').classList.remove('hidden');
+                    
+                    await peer.setRemoteDescription(new RTCSessionDescription(data.signal));
+                    const answer = await peer.createAnswer();
+                    await peer.setLocalDescription(answer);
+                    
+                    socket.emit("answerCall", { signal: answer, to: data.from });
+                } catch(e) { alert("Ошибка доступа к камере"); }
+            } else {
+                socket.emit("endCall", { to: data.from });
+            }
+        });
+
+        // Звонок принят
+        socket.on("callAccepted", async (signal) => {
+            await peer.setRemoteDescription(new RTCSessionDescription(signal));
+        });
+
+        // Звонок завершен собеседником
+        socket.on("callEnded", () => {
+            endCall();
+        });
+
+    </script>
+</body>
+</html>
