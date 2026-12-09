@@ -5,23 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>MolotGram</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="/socket.io/socket.io.js"></script>
     <style>
-        /* Базовые цвета */
         :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --danger: #ef4444; }
-        
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
         
-        /* Утилиты */
         .hidden { display: none !important; }
         .avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; overflow: hidden; flex-shrink: 0;}
         .avatar img { width: 100%; height: 100%; object-fit: cover; }
         .btn { padding: 12px; border-radius: 10px; border: none; background: var(--accent); color: white; font-weight: bold; cursor: pointer; width: 100%; font-size: 16px; margin-top: 10px;}
-        .btn:active { transform: scale(0.98); }
         .input-control { width: 100%; padding: 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); color: white; font-size: 16px; outline: none; margin-bottom: 10px;}
-        .input-control:focus { border-color: var(--accent); }
 
-        /* ЭКРАН АВТОРИЗАЦИИ */
+        /* Авторизация */
         #auth-screen { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
         .auth-box { background: var(--panel); padding: 30px; border-radius: 20px; width: 100%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
         .tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
@@ -29,33 +25,32 @@
         .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
         #auth-err { color: var(--danger); font-size: 13px; text-align: center; margin-top: 10px; min-height: 18px; }
 
-        /* ПРИЛОЖЕНИЕ */
+        /* Приложение */
         #app { display: flex; width: 100%; height: 100%; }
-        
-        /* Сайдбар */
         #sidebar { width: 350px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-        .sidebar-header { padding: 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
         #chat-list { flex: 1; overflow-y: auto; }
         .chat-item { padding: 15px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; align-items: center; gap: 10px; }
         .chat-item:hover, .chat-item.active { background: rgba(59,130,246,0.1); border-left: 3px solid var(--accent); }
         
-        /* Чат */
         #chat-area { flex: 1; display: flex; flex-direction: column; position: relative; }
-        .chat-header { padding: 15px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+        .chat-header { padding: 15px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
         .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
         .msg { max-width: 80%; padding: 10px 15px; border-radius: 15px; background: var(--panel); word-wrap: break-word;}
         .msg.my { background: var(--accent); align-self: flex-end; }
-        .msg-sender { font-size: 12px; font-weight: bold; margin-bottom: 4px; opacity: 0.8;}
-
-        /* Ввод */
         .input-area { padding: 15px; background: var(--panel); display: flex; gap: 10px; }
         .input-area input { margin: 0; }
-        .input-area button { width: 50px; margin: 0; }
 
         /* Модалки */
         .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
         .modal.active { display: flex; }
         .modal-content { background: var(--panel); width: 100%; max-width: 400px; padding: 25px; border-radius: 15px; }
+
+        /* Звонок */
+        #call-screen { position: fixed; inset: 0; background: #000; z-index: 5000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #remote-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        #local-video { position: absolute; bottom: 20px; right: 20px; width: 120px; height: 160px; border-radius: 10px; border: 2px solid var(--accent); object-fit: cover; z-index: 5001; }
+        .call-controls { position: absolute; bottom: 40px; z-index: 5002; }
+        .end-btn { width: 60px; height: 60px; border-radius: 50%; border: none; background: var(--danger); color: white; font-size: 24px; cursor: pointer; }
 
         @media (max-width: 768px) {
             #sidebar { width: 100%; }
@@ -72,7 +67,6 @@
     <div id="auth-screen">
         <div class="auth-box">
             <h2 style="text-align: center; margin-bottom: 20px; color: var(--accent);">MolotGram</h2>
-            
             <div class="tabs">
                 <div class="tab active" onclick="switchTab('login')" id="tab-login">Вход</div>
                 <div class="tab" onclick="switchTab('reg')" id="tab-reg">Регистрация</div>
@@ -91,7 +85,6 @@
                 <input type="password" id="reg-pass" class="input-control" placeholder="Пароль">
                 <button class="btn" onclick="handleRegister()">Создать аккаунт</button>
             </div>
-
             <div id="auth-err"></div>
         </div>
     </div>
@@ -99,7 +92,7 @@
     <!-- ПРИЛОЖЕНИЕ -->
     <div id="app" class="hidden">
         <div id="sidebar">
-            <div class="sidebar-header">
+            <div style="padding: 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <div class="avatar" id="my-avatar"></div>
                     <div>
@@ -107,16 +100,22 @@
                         <p style="font-size: 12px; color: var(--muted);" id="my-user"></p>
                     </div>
                 </div>
-                <button class="btn" style="width: 40px; height: 40px; border-radius: 50%; padding: 0; margin:0;" onclick="openModal('search-modal')"><i class="fas fa-search"></i></button>
+                <div style="display:flex; gap: 5px;">
+                    <button class="btn" style="width: auto; padding: 10px; border-radius: 50%; margin:0;" onclick="openModal('search-modal')"><i class="fas fa-search"></i></button>
+                    <button class="btn" style="width: auto; padding: 10px; border-radius: 50%; margin:0; background: transparent; border: 1px solid var(--border);" onclick="openModal('settings-modal')"><i class="fas fa-cog"></i></button>
+                </div>
             </div>
             <div id="chat-list"></div>
         </div>
 
         <div id="chat-area">
             <div class="chat-header">
-                <button class="back-btn" onclick="closeChat()"><i class="fas fa-arrow-left"></i></button>
-                <div class="avatar" id="chat-avatar"></div>
-                <h4 id="chat-name">Выберите чат</h4>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <button class="back-btn" onclick="closeChat()"><i class="fas fa-arrow-left"></i></button>
+                    <div class="avatar" id="chat-avatar"></div>
+                    <h4 id="chat-name">Выберите чат</h4>
+                </div>
+                <button class="btn" id="call-btn" style="width: 40px; height: 40px; border-radius: 50%; padding: 0; margin: 0; display: none;" onclick="startCall()"><i class="fas fa-phone"></i></button>
             </div>
             <div class="messages" id="messages"></div>
             <div class="input-area hidden" id="input-area">
@@ -126,7 +125,7 @@
         </div>
     </div>
 
-    <!-- МОДАЛКА ПОИСКА -->
+    <!-- МОДАЛКИ -->
     <div class="modal" id="search-modal">
         <div class="modal-content">
             <h3 style="margin-bottom: 15px;">Поиск людей</h3>
@@ -136,8 +135,28 @@
         </div>
     </div>
 
+    <div class="modal" id="settings-modal">
+        <div class="modal-content">
+            <h3 style="margin-bottom: 15px;">Настройки</h3>
+            <input type="text" id="settings-name" class="input-control" placeholder="Имя">
+            <input type="text" id="settings-bio" class="input-control" placeholder="О себе">
+            <button class="btn" onclick="saveSettings()">Сохранить</button>
+            <button class="btn" style="background: transparent; color: var(--muted);" onclick="closeModal('settings-modal')">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- ЗВОНОК -->
+    <div id="call-screen" class="hidden">
+        <video id="remote-video" autoplay></video>
+        <video id="local-video" autoplay muted></video>
+        <div class="call-controls">
+            <button class="end-btn" onclick="endCall()"><i class="fas fa-phone-slash"></i></button>
+        </div>
+    </div>
+
     <script>
         const API = window.location.origin;
+        const socket = io(API);
         let state = { user: null, chats: [], currentChat: null };
 
         const $ = (id) => document.getElementById(id);
@@ -148,7 +167,6 @@
             $('auth-err').innerText = '';
             $('tab-login').classList.toggle('active', tab === 'login');
             $('tab-reg').classList.toggle('active', tab === 'reg');
-            
             if (tab === 'login') {
                 $('form-login').classList.remove('hidden');
                 $('form-reg').classList.add('hidden');
@@ -158,30 +176,24 @@
             }
         }
 
-        // --- АВТОРИЗАЦИЯ ---
+        // --- ВХОД И РЕГИСТРАЦИЯ ---
         async function handleLogin() {
             const email = $('login-email').value.trim();
             const pass = $('login-pass').value;
             if (!email || !pass) return $('auth-err').innerText = 'Заполните поля';
 
             $('auth-err').innerText = 'Загрузка...';
-            
             try {
                 const res = await fetch(`${API}/api/auth/login`, {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ email, password: pass })
                 });
                 const data = await res.json();
-                
                 if (data.success) {
                     state.user = data.user;
                     initApp();
-                } else {
-                    $('auth-err').innerText = data.error;
-                }
-            } catch(e) {
-                $('auth-err').innerText = 'Сервер спит или ошибка сети';
-            }
+                } else { $('auth-err').innerText = data.error; }
+            } catch(e) { $('auth-err').innerText = 'Сервер не отвечает'; }
         }
 
         async function handleRegister() {
@@ -190,39 +202,33 @@
             const email = $('reg-email').value.trim();
             const pass = $('reg-pass').value;
             
-            if (!name || !user || !email || !pass) return $('auth-err').innerText = 'Заполните поля';
+            if (!name || !user || !email || !pass) return $('auth-err').innerText = 'Заполните все поля';
             if (user.replace('@','').length < 5) return $('auth-err').innerText = 'Юзернейм от 5 символов';
 
             $('auth-err').innerText = 'Создание...';
-
             try {
                 const res = await fetch(`${API}/api/auth/register`, {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ name, username: user, email, password: pass })
                 });
                 const data = await res.json();
-                
                 if (data.success) {
-                    alert('Аккаунт создан! Теперь войдите.');
+                    alert('Успешно! Теперь войдите.');
                     switchTab('login');
                     $('login-email').value = email;
-                } else {
-                    $('auth-err').innerText = data.error;
-                }
-            } catch(e) {
-                $('auth-err').innerText = 'Сервер спит';
-            }
+                } else { $('auth-err').innerText = data.error; }
+            } catch(e) { $('auth-err').innerText = 'Ошибка сети'; }
         }
 
-        // --- ПРИЛОЖЕНИЕ ---
+        // --- ИНИЦИАЛИЗАЦИЯ ---
         function initApp() {
             $('auth-screen').style.display = 'none';
             $('app').classList.remove('hidden');
-            
             $('my-name').innerText = state.user.name;
             $('my-user').innerText = '@' + state.user.username;
             $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
 
+            socket.emit("join", state.user.email);
             loadChats();
             setInterval(loadChats, 3000);
         }
@@ -248,6 +254,10 @@
             $('chat-name').innerText = state.currentChat.name;
             $('chat-avatar').innerHTML = getAvatar(state.currentChat.name, state.currentChat.avatar);
             $('input-area').classList.remove('hidden');
+            
+            if (state.currentChat.type === 'private') $('call-btn').style.display = 'block';
+            else $('call-btn').style.display = 'none';
+
             loadMessages();
         }
 
@@ -264,7 +274,7 @@
                 const chat = await res.json();
                 $('messages').innerHTML = chat.messages.map(m => `
                     <div class="msg ${m.senderEmail === state.user.email ? 'my' : ''}">
-                        ${m.senderEmail !== state.user.email ? `<div class="msg-sender">${m.senderName}</div>` : ''}
+                        ${m.senderEmail !== state.user.email ? `<b>${m.senderName}</b><br>` : ''}
                         ${m.text}
                     </div>
                 `).join('');
@@ -276,7 +286,6 @@
             const text = $('msg-input').value.trim();
             if (!text || !state.currentChat) return;
             $('msg-input').value = '';
-            
             try {
                 await fetch(`${API}/api/messages/send`, {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -286,7 +295,7 @@
             } catch(e) {}
         }
 
-        // --- ПОИСК ---
+        // --- ПОИСК И НАСТРОЙКИ ---
         async function searchUsers(val) {
             if (!val) return $('search-results').innerHTML = '';
             try {
@@ -313,8 +322,62 @@
             } catch(e) {}
         }
 
-        function openModal(id) { $(id).classList.add('active'); }
+        function openModal(id) { 
+            if(id === 'settings-modal') {
+                $('settings-name').value = state.user.name;
+                $('settings-bio').value = state.user.bio || '';
+            }
+            $(id).classList.add('active'); 
+        }
         function closeModal(id) { $(id).classList.remove('active'); }
-    </script>
-</body>
-</html>
+
+        async function saveSettings() {
+            const name = $('settings-name').value;
+            const bio = $('settings-bio').value;
+            try {
+                const res = await fetch(`${API}/api/profile/update`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ email: state.user.email, name, bio })
+                });
+                const data = await res.json();
+                if(data.success) {
+                    state.user = data.user;
+                    $('my-name').innerText = state.user.name;
+                    closeModal('settings-modal');
+                }
+            } catch(e) {}
+        }
+
+        // --- ЗВОНКИ ---
+        let localStream = null;
+        const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+
+        peer.ontrack = (event) => { $('remote-video').srcObject = event.streams[0]; };
+
+        async function startCall() {
+            if (!state.currentChat || state.currentChat.type !== 'private') return alert('Звонки только в личных чатах');
+            const partnerEmail = state.currentChat.members.find(m => m !== state.user.email);
+            
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                $('local-video').srcObject = localStream;
+                localStream.getTracks().forEach(t => peer.addTrack(t, localStream));
+
+                $('call-screen').classList.remove('hidden');
+                const offer = await peer.createOffer();
+                await peer.setLocalDescription(offer);
+
+                socket.emit("callUser", { userToCall: partnerEmail, signalData: offer, from: state.user.email, name: state.user.name });
+            } catch(e) { alert("Разрешите камеру/микрофон"); }
+        }
+
+        function endCall() {
+            if (localStream) localStream.getTracks().forEach(t => t.stop());
+            peer.close();
+            $('call-screen').classList.add('hidden');
+        }
+
+        socket.on("callUser", async (data) => {
+            if (confirm(`Звонок от ${data.name}. Принять?`)) {
+                try {
+                    localStream = await navigator.mediaDevices.getUserMe
