@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Панель Дурова | MolotGram</title>
+    <style>
+        body { background: #17212b; color: white; font-family: sans-serif; padding: 20px; }
+        .card { background: #232e3c; padding: 20px; border-radius: 10px; max-width: 400px; margin: 0 auto; margin-bottom: 20px; }
+        input, button { width: 100%; padding: 10px; margin-top: 10px; border-radius: 5px; border: none; box-sizing: border-box; }
+        input { background: #0e1621; color: white; border: 1px solid #2b5278; }
+        button { background: #2b5278; color: white; cursor: pointer; font-weight: bold; }
+        button:hover { background: #3a6b9e; }
+        .stars { color: #f1c40f; font-size: 24px; text-align: center; margin-top: 10px;}
+        h2 { text-align: center; }
+    </style>
+</head>
+<body>
+    <h2>👑 Панель Дурова</h2>
+
+    <div class="card">
+        <h3>Начислить звезды</h3>
+        <input type="password" id="adminToken" placeholder="Твой секретный ключ Дурова">
+        <input type="text" id="targetUser" placeholder="Логин пользователя">
+        <input type="number" id="amount" placeholder="Сколько звезд дать?">
+        <button onclick="giveStars()">Начислить!</button>
+        <div class="stars" id="result"></div>
+    </div>
+
+    <div class="card">
+        <h3>Все пользователи системы</h3>
+        <button onclick="loadUsers()">Показать список</button>
+        <pre id="userList" style="background:#0e1621; padding:10px; border-radius:5px; overflow-x:auto; font-size:12px;">Тут будет список...</pre>
+    </div>
+
+    <script>
+        const API_URL = window.location.origin; // Твой будущий сервер
+
+        async function giveStars() {
+            const token = document.getElementById('adminToken').value;
+            const user = document.getElementById('targetUser').value;
+            const amount = document.getElementById('amount').value;
+
+            const res = await fetch(`${API_URL}/api/admin/give-stars`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminToken: token, targetUser: user, amount: amount })
+            });
+            const data = await res.json();
+            document.getElementById('result').innerText = data.message || data.error;
+        }
+
+        async function loadUsers() {
+            const token = document.getElementById('adminToken').value;
+            const res = await fetch(`${API_URL}/api/admin/users/${token}`);
+            const data = await res.json();
+            document.getElementById('userList').innerText = JSON.stringify(data, null, 2);
+        }
+    </script>
+</body>
+</html>
