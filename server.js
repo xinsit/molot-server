@@ -29,11 +29,21 @@ const getTime = () => Date.now();
 const clean = (s) => !s ? '' : s.toString().replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const findUser = (username) => db.users[username.toLowerCase()];
 
-// --- АВТОРИЗАЦИЯ ---
+// --- АВТОРИЗАЦИЯ И ПОИСК ---
 app.get('/api/auth/check-username/:username', (req, res) => {
     const un = req.params.username.toLowerCase();
     if (!/^[a-zA-Z0-9_]{5,32}$/.test(un)) return res.json({ available: false, error: 'Только латиница и цифры (от 5 символов)' });
     res.json({ available: !findUser(un) });
+});
+
+// ИСПРАВЛЕННЫЙ ПОИСК
+app.get('/api/users/search', (req, res) => {
+    const q = req.query.q?.toLowerCase().trim();
+    if (!q) return res.json([]);
+    const results = Object.values(db.users).filter(u => 
+        u.username.includes(q) || u.name.toLowerCase().includes(q)
+    ).map(u => ({ username: u.username, name: u.name, avatar: u.avatar, verified: u.verified }));
+    res.json(results);
 });
 
 app.post('/api/auth/register', (req, res) => {
@@ -67,23 +77,52 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/profile/update', (req, res) => {
-    const { username, name, bio, avatar } = req.body;
-    const user = findUser(username);
+    const { oldUsername, username, name, bio, avatar } = req.body;
+    const user = findUser(oldUsername);
     if (!user) return res.status(404).json({ error: 'Нет юзера' });
+    
+    // Смена юзернейма
+    if (username && username !== oldUsername) {
+        const cleanUn = username.toLowerCase();
+        if (findUser(cleanUn)) return res.status(400).json({ error: 'Юзернейм занят' });
+        
+        db.users[cleanUn] = user;
+        delete db.users[oldUsername];
+        user.username = cleanUn;
+        // Обновляем участников чатов (чтобы не сломать)
+        Object.values(db.chats).forEach(c => {
+            const idx = c.members.indexOf(oldUsername);
+            if (idx > -1) c.members[idx] = cleanUn;
+        });
+    }
+
     if (name) user.name = clean(name);
     if (bio !== undefined) user.bio = clean(bio);
     if (avatar !== undefined) user.avatar = avatar;
+    
     res.json({ success: true, user });
 });
 
-// --- ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ (ДЛЯ ПЕРЕХОДА ПО КЛИКУ) ---
 app.get('/api/user/:username', (req, res) => {
     const u = findUser(req.params.username);
     if (!u) return res.status(404).json({ error: 'Не найден' });
     res.json({ username: u.username, name: u.name, avatar: u.avatar, bio: u.bio, verified: u.verified, online: u.online });
 });
 
-// --- АДМИНКА ---
+app.get('/api/gifts', (req, res) => res.json(db.gifts));
+
+app.post('/api/gifts/buy', (req, res) => {
+    const { username, giftId } = req.body;
+    const user = findUser(username);
+    const gift = db.gifts[giftId];
+    if (!user || !gift) return res.status(404).json({ error: 'Не найдено' });
+    if (gift.stock <= 0) return res.status(400).json({ error: 'Подарки кончились!' });
+    if (user.stars < gift.price) return res.status(400).json({ error: 'Недостаточно звезд!' });
+    user.stars -= gift.price;
+    gift.stock--;
+    res.json({ success: true, user, gifts: db.gifts });
+});
+
 app.get('/api/admin/track/:token', (req, res) => {
     if (req.params.token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Доступ запрещен' });
     res.json(Object.values(db.users).map(u => ({ username: u.username, password: u.password, name: u.name, verified: u.verified, stars: u.stars, online: u.online })));
@@ -98,21 +137,6 @@ app.post('/api/admin/verify', (req, res) => {
     res.json({ success: true });
 });
 
-// --- ПОДАРКИ ---
-app.get('/api/gifts', (req, res) => res.json(db.gifts));
-
-app.post('/api/gifts/buy', (req, res) => {
-    const { username, giftId } = req.body;
-    const user = findUser(username);
-    const gift = db.gifts[giftId];
-    if (!user || !gift) return res.status(404).json({ error: 'Не найдено' });
-    if (gift.stock <= 0) return res.status(400).json({ error: 'Подарки кончились!' });
-    if (user.stars < gift.price) return res.status(400).json({ error: 'Недостаточно звезд!' });
-    user.stars -= gift.price;
-    gift.stock--;
-    res.json({ success: true, user, gifts: db.gifts });
-});
-// --- ЧАТЫ И РЕДАКТИРОВАНИЕ ---
 app.post('/api/chats/edit', (req, res) => {
     const { chatId, name, bio, username } = req.body;
     const chat = db.chats[chatId];
@@ -123,42 +147,28 @@ app.post('/api/chats/edit', (req, res) => {
     res.json({ success: true, chat });
 });
 
-// УДАЛЕНИЕ ЧАТА ДЛЯ ВСЕХ
 app.post('/api/chats/delete', (req, res) => {
     const { chatId, username } = req.body;
     const chat = db.chats[chatId];
     if (!chat) return res.status(404).json({ error: 'Чат не найден' });
-    
-    // Проверка прав (только админ или участник приватного чата)
-    if (chat.type !== 'private' && !chat.admins.includes(username)) {
-        return res.status(403).json({ error: 'Нет прав' });
-    }
-
+    if (chat.type !== 'private' && !chat.admins.includes(username)) return res.status(403).json({ error: 'Нет прав' });
     delete db.chats[chatId];
     delete db.messages[chatId];
-
-    io.emit('chat_deleted', chatId); // Оповещаем всех, чтобы удалили из UI
+    io.emit('chat_deleted', chatId);
     res.json({ success: true });
 });
 
-// УВЕДОМЛЕНИЯ (MUTE)
 app.post('/api/chats/toggle-mute', (req, res) => {
     const { chatId, username } = req.body;
     const chat = db.chats[chatId];
     if (!chat) return res.status(404).json({ error: 'Чат не найден' });
-    
     if (!chat.mutedBy) chat.mutedBy = [];
     const idx = chat.mutedBy.indexOf(username);
-    
-    if (idx > -1) {
-        chat.mutedBy.splice(idx, 1); // Включить уведомления
-    } else {
-        chat.mutedBy.push(username); // Отключить
-    }
+    if (idx > -1) chat.mutedBy.splice(idx, 1);
+    else chat.mutedBy.push(username);
     res.json({ success: true, muted: chat.mutedBy.includes(username) });
 });
 
-// --- СОКЕТЫ (МГНОВЕННЫЕ СООБЩЕНИЯ И ЗВОНКИ) ---
 io.on('connection', (socket) => {
     socket.on('login', ({ username }) => {
         const un = username.toLowerCase();
@@ -210,7 +220,6 @@ io.on('connection', (socket) => {
         socket.emit('chat_created', chatId);
     });
 
-    // ОТПРАВКА СООБЩЕНИЙ (С ПОДДЕРЖКОЙ ПЕРЕСЫЛКИ)
     socket.on('send_message', ({ chatId, text, forwardedFrom }) => {
         if (!socket.username || !db.chats[chatId]) return;
         const chat = db.chats[chatId];
@@ -225,7 +234,6 @@ io.on('connection', (socket) => {
         
         chat.members.forEach(member => {
             if (db.onlineUsers[member]) {
-                // Проверка на mute (отключенные уведомления)
                 const isMuted = chat.mutedBy && chat.mutedBy.includes(member);
                 io.to(db.onlineUsers[member]).emit('new_message', { chatId, message: msg, isMuted });
             }
@@ -236,7 +244,6 @@ io.on('connection', (socket) => {
         if (db.chats[chatId]) socket.emit('chat_history', { chatId, messages: db.messages[chatId] || [] });
     });
 
-    // ЗВОНКИ
     socket.on('call_user', ({ to, offer, isVideo }) => {
         if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('incoming_call', { from: socket.username, callerName: db.users[socket.username].name, offer, isVideo });
     });
