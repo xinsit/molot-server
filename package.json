@@ -1,7 +1,7 @@
 {
   "name": "molot-server",
   "version": "1.0.0",
-  "description": "MolotGram Messenger",
+  "description": "MolotGram Official",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
