@@ -1,209 +1,209 @@
 const express = require('express');
-const cors = require('cors');
-const path = require('path');
 const http = require('http');
-const { Server } = require("socket.io");
-const { v4: uuidv4 } = require('uuid');
+const { Server } = require('socket.io');
+const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
+const io = new Server(server, { cors: { origin: '*' }, maxHttpBufferSize: 2e7 });
 
 const PORT = process.env.PORT || 3000;
-const ADMIN_TOKEN = "SuperSecretMolotKey123"; // Твой старый ключ
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
-app.use(express.static(path.join(__dirname)));
+app.use(express.json({ limit: '20mb' }));
+app.use(express.static(__dirname));
 
-const db = { users: {}, chats: {}, messages: {}, sessions: {}, onlineUsers: {}, logs: [] };
-const getTimestamp = () => Date.now();
-const sanitizeHTML = (str) => !str ? '' : str.toString().replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const findUser = (email) => db.users[email];
-const findUserByUsername = (un) => Object.values(db.users).find(u => u.username === un.replace('@','').toLowerCase());
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
 
-function getIP(req) {
-    const fwd = req.headers['x-forwarded-for'];
-    return fwd ? fwd.split(',')[0].trim() : req.socket.remoteAddress || 'Неизвестно';
+const users = {};
+const messages = {};
+
+function getChatId(u1, u2) {
+  if (u1 === u2) return `saved__${u1}`;
+  return [u1, u2].sort().join('__');
 }
+io.on('connection', (socket) => {
+  socket.on('login', ({ username, name, avatar, bio }) => {
+    const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (!cleanUser) return;
 
-function parseDevice(ua) {
-    if (!ua) return 'Неизвестно';
-    if (/iPhone/i.test(ua)) return '📱 iPhone';
-    if (/Android/i.test(ua)) return '📱 Android';
-    if (/Windows/i.test(ua)) return '💻 Windows';
-    if (/Mac/i.test(ua)) return '💻 Mac';
-    if (/Linux/i.test(ua)) return '💻 Linux';
-    return '🌐 Браузер';
-}
-
-// SOCKET.IO (Звонки и Онлайн)
-io.on("connection", (socket) => {
-    socket.on("user_connected", (email) => {
-        if (findUser(email)) {
-            db.onlineUsers[email] = socket.id;
-            db.users[email].isOnline = true;
-            db.users[email].lastSeen = getTimestamp();
-            io.emit("update_online_status", { email, isOnline: true });
-        }
-    });
-    socket.on("call_user", (data) => {
-        const s = db.onlineUsers[data.userToCall];
-        if (s) io.to(s).emit("incoming_call", { signal: data.signalData, from: data.from, name: data.name });
-    });
-    socket.on("answer_call", (data) => {
-        const s = db.onlineUsers[data.to];
-        if (s) io.to(s).emit("call_accepted", data.signal);
-    });
-    socket.on("end_call", (data) => {
-        const s = db.onlineUsers[data.to];
-        if (s) io.to(s).emit("call_ended");
-    });
-    socket.on("disconnect", () => {
-        let disconnectedEmail = null;
-        for (const [email, sid] of Object.entries(db.onlineUsers)) {
-            if (sid === socket.id) { disconnectedEmail = email; delete db.onlineUsers[email]; break; }
-        }
-        if (disconnectedEmail && db.users[disconnectedEmail]) {
-            db.users[disconnectedEmail].isOnline = false;
-            db.users[disconnectedEmail].lastSeen = getTimestamp();
-            io.emit("update_online_status", { email: disconnectedEmail, isOnline: false });
-        }
-    });
-});
-
-// АВТОРИЗАЦИЯ
-app.get('/api/auth/check-username/:username', (req, res) => {
-    const clean = req.params.username.replace('@','').toLowerCase();
-    if (!/^[a-zA-Z0-9_]{5,32}$/.test(clean)) return res.json({ available: false, error: 'Только англ. буквы, цифры, _ (5-32)' });
-    res.json({ available: !findUserByUsername(clean) });
-});
-
-app.post('/api/auth/register', (req, res) => {
-    const { email, password, name, username } = req.body;
-    if (findUser(email)) return res.status(400).json({ error: 'Почта занята' });
-    const cleanUn = username.replace('@','').toLowerCase();
-    if (!/^[a-zA-Z0-9_]{5,32}$/.test(cleanUn)) return res.status(400).json({ error: 'Неверный формат юзернейма' });
-    if (findUserByUsername(cleanUn)) return res.status(400).json({ error: 'Юзернейм занят' });
-
-    db.users[email] = { email, password, name: sanitizeHTML(name), username: cleanUn, bio: 'В сети MolotGram', avatar: null, stars: 100, isOnline: false, lastSeen: getTimestamp() };
-    const savedId = `saved_${email}`;
-    db.chats[savedId] = { id: savedId, type: 'saved', name: 'Избранное', members: [email] };
-    db.messages[savedId] = [];
-    res.status(201).json({ success: true });
-});
-
-app.post('/api/auth/login', (req, res) => {
-    const { email, password } = req.body;
-    const user = findUser(email);
-    if (!user || user.password !== password) return res.status(401).json({ error: 'Неверная почта или пароль' });
-    const sessionId = uuidv4();
-    db.sessions[sessionId] = { id: sessionId, email, ip: getIP(req), device: parseDevice(req.headers['user-agent']), createdAt: getTimestamp() };
-    res.json({ success: true, user, sessionId });
-});
-
-// ПРОФИЛЬ И СЕССИИ
-app.post('/api/profile/update', (req, res) => {
-    const { email, name, bio, avatar } = req.body;
-    const user = findUser(email);
-    if (!user) return res.status(404).json({ error: 'Нет юзера' });
-    if (name) user.name = sanitizeHTML(name);
-    if (bio) user.bio = sanitizeHTML(bio);
-    if (avatar !== undefined) user.avatar = avatar;
-    res.json({ success: true, user });
-});
-
-app.get('/api/sessions/:email', (req, res) => {
-    res.json(Object.values(db.sessions).filter(s => s.email === req.params.email).sort((a,b) => b.createdAt - a.createdAt));
-});
-
-// ЧАТЫ (ЛИЧНЫЕ, ГРУППЫ, КАНАЛЫ)
-app.get('/api/users/search', (req, res) => {
-    const q = req.query.q?.toLowerCase();
-    if (!q) return res.json([]);
-    res.json(Object.values(db.users).filter(u => u.username.includes(q) || u.name.toLowerCase().includes(q)).map(u => ({ email: u.email, name: u.name, username: u.username, avatar: u.avatar })));
-});
-
-app.get('/api/chats/:email', (req, res) => {
-    const myChats = Object.values(db.chats).filter(c => c.members.includes(req.params.email));
-    const formatted = myChats.map(c => {
-        const msgs = db.messages[c.id] || [];
-        let data = { ...c, lastMessage: msgs[msgs.length - 1] };
-        if (c.type === 'private') {
-            const partner = findUser(c.members.find(m => m !== req.params.email));
-            if (partner) { data.name = partner.name; data.isOnline = partner.isOnline; data.avatar = partner.avatar; }
-        }
-        return data;
-    });
-    res.json(formatted.sort((a,b) => (b.lastMessage?.timestamp || 0) - (a.lastMessage?.timestamp || 0)));
-});
-
-app.post('/api/chats/create-private', (req, res) => {
-    const { creatorEmail, targetEmail } = req.body;
-    const chatId = [creatorEmail, targetEmail].sort().join('_');
-    if (!db.chats[chatId]) { db.chats[chatId] = { id: chatId, type: 'private', members: [creatorEmail, targetEmail] }; db.messages[chatId] = []; }
-    res.json({ success: true, chatId });
-});
-
-app.post('/api/chats/create-group', (req, res) => {
-    const { creatorEmail, type, name } = req.body;
-    const chatId = `chat_${uuidv4()}`;
-    db.chats[chatId] = { id: chatId, type: type, name: sanitizeHTML(name), members: [creatorEmail], admins: [creatorEmail] };
-    db.messages[chatId] = [];
-    res.json({ success: true, chatId });
-});
-
-// СООБЩЕНИЯ
-app.get('/api/messages/:chatId', (req, res) => {
-    const chat = db.chats[req.params.chatId];
-    if (!chat) return res.status(404).json({ error: 'Нет чата' });
-    res.json({ chat, messages: db.messages[req.params.chatId] || [] });
-});
-
-app.post('/api/messages/send', (req, res) => {
-    const { chatId, senderEmail, text, replyTo } = req.body;
-    const user = findUser(senderEmail);
-    const chat = db.chats[chatId];
-    if (!chat || !user) return res.status(404).json({ error: 'Ошибка' });
-    if (chat.type === 'channel' && !chat.admins.includes(senderEmail)) return res.status(403).json({ error: 'В канале пишут только админы' });
-
-    const msg = { id: uuidv4(), senderEmail, senderName: user.name, text: sanitizeHTML(text), replyTo: replyTo || null, reactions: {}, timestamp: getTimestamp() };
-    db.messages[chatId].push(msg);
-    res.status(201).json({ success: true, message: msg });
-});
-
-app.post('/api/messages/react', (req, res) => {
-    const { chatId, messageId, email, emoji } = req.body;
-    const msg = db.messages[chatId]?.find(m => m.id === messageId);
-    if (msg) {
-        if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
-        const idx = msg.reactions[emoji].indexOf(email);
-        if (idx === -1) msg.reactions[emoji].push(email);
-        else { msg.reactions[emoji].splice(idx, 1); if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji]; }
+    if (!users[cleanUser]) {
+      users[cleanUser] = {
+        username: cleanUser,
+        name: name || cleanUser,
+        avatar: avatar || '',
+        bio: bio || 'В сети MolotGram',
+        socketId: socket.id,
+        online: true,
+        lastSeen: 'в сети'
+      };
+    } else {
+      users[cleanUser].socketId = socket.id;
+      users[cleanUser].online = true;
+      users[cleanUser].lastSeen = 'в сети';
+      if (name) users[cleanUser].name = name;
+      if (avatar) users[cleanUser].avatar = avatar;
+      if (bio) users[cleanUser].bio = bio;
     }
-    res.json({ success: true });
+
+    socket.username = cleanUser;
+    socket.emit('login_success', users[cleanUser]);
+    io.emit('users_list', Object.values(users));
+  });
+
+  socket.on('update_profile', ({ name, avatar, bio }) => {
+    const u = users[socket.username];
+    if (!u) return;
+    if (name) u.name = name;
+    if (bio !== undefined) u.bio = bio;
+    if (avatar !== undefined) u.avatar = avatar;
+    socket.emit('login_success', u);
+    io.emit('users_list', Object.values(users));
+  });
+
+  socket.on('get_messages', ({ withUser }) => {
+    if (!socket.username) return;
+    const chatId = getChatId(socket.username, withUser);
+    const chatMsgs = messages[chatId] || [];
+    
+    let updated = false;
+    chatMsgs.forEach(m => {
+      if (m.to === socket.username && !m.read) {
+        m.read = true;
+        updated = true;
+      }
+    });
+
+    socket.emit('chat_history', { withUser, messages: chatMsgs });
+    if (updated && users[withUser]?.socketId) {
+      io.to(users[withUser].socketId).emit('messages_read', { byUser: socket.username });
+    }
+  });
+
+  socket.on('mark_read', ({ withUser }) => {
+    if (!socket.username) return;
+    const chatId = getChatId(socket.username, withUser);
+    const chatMsgs = messages[chatId] || [];
+    chatMsgs.forEach(m => {
+      if (m.to === socket.username) m.read = true;
+    });
+    if (users[withUser]?.socketId) {
+      io.to(users[withUser].socketId).emit('messages_read', { byUser: socket.username });
+    }
+  });
+
+  socket.on('typing', ({ to, isTyping }) => {
+    if (!socket.username || !users[to]?.socketId) return;
+    io.to(users[to].socketId).emit('peer_typing', { from: socket.username, isTyping });
+  });
+  socket.on('send_message', ({ to, type, content, replyTo }) => {
+    if (!socket.username || !content) return;
+    const chatId = getChatId(socket.username, to);
+    if (!messages[chatId]) messages[chatId] = [];
+
+    const msg = {
+      id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      sender: socket.username,
+      to,
+      type: type || 'text',
+      content,
+      replyTo: replyTo || null,
+      reactions: {},
+      read: to === socket.username,
+      edited: false,
+      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    };
+    messages[chatId].push(msg);
+
+    socket.emit('new_message', msg);
+    if (to !== socket.username && users[to]?.socketId) {
+      io.to(users[to].socketId).emit('new_message', msg);
+    }
+  });
+
+  socket.on('react_message', ({ withUser, msgId, emoji }) => {
+    if (!socket.username) return;
+    const chatId = getChatId(socket.username, withUser);
+    const msg = (messages[chatId] || []).find(m => m.id === msgId);
+    if (!msg) return;
+
+    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+    const idx = msg.reactions[emoji].indexOf(socket.username);
+    if (idx > -1) {
+      msg.reactions[emoji].splice(idx, 1);
+      if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
+    } else {
+      msg.reactions[emoji].push(socket.username);
+    }
+
+    socket.emit('message_updated', { withUser, msg });
+    if (withUser !== socket.username && users[withUser]?.socketId) {
+      io.to(users[withUser].socketId).emit('message_updated', { withUser: socket.username, msg });
+    }
+  });
+
+  socket.on('edit_message', ({ withUser, msgId, newText }) => {
+    if (!socket.username || !newText.trim()) return;
+    const chatId = getChatId(socket.username, withUser);
+    const msg = (messages[chatId] || []).find(m => m.id === msgId && m.sender === socket.username && m.type === 'text');
+    if (!msg) return;
+
+    msg.content = newText.trim();
+    msg.edited = true;
+
+    socket.emit('message_updated', { withUser, msg });
+    if (withUser !== socket.username && users[withUser]?.socketId) {
+      io.to(users[withUser].socketId).emit('message_updated', { withUser: socket.username, msg });
+    }
+  });
+
+  socket.on('delete_message', ({ withUser, msgId }) => {
+    if (!socket.username) return;
+    const chatId = getChatId(socket.username, withUser);
+    if (!messages[chatId]) return;
+    messages[chatId] = messages[chatId].filter(m => m.id !== msgId);
+
+    socket.emit('message_deleted', { withUser, msgId });
+    if (withUser !== socket.username && users[withUser]?.socketId) {
+      io.to(users[withUser].socketId).emit('message_deleted', { withUser: socket.username, msgId });
+    }
+  });
+
+  socket.on('call_user', ({ to, offer, isVideo }) => {
+    const target = users[to];
+    const caller = users[socket.username];
+    if (target && target.online) {
+      io.to(target.socketId).emit('incoming_call', {
+        from: socket.username,
+        callerName: caller ? caller.name : socket.username,
+        offer,
+        isVideo
+      });
+    } else {
+      socket.emit('call_error', 'Пользователь сейчас не в сети');
+    }
+  });
+
+  socket.on('answer_call', ({ to, answer }) => {
+    if (users[to]?.socketId) io.to(users[to].socketId).emit('call_answered', { answer });
+  });
+
+  socket.on('ice_candidate', ({ to, candidate }) => {
+    if (users[to]?.socketId) io.to(users[to].socketId).emit('ice_candidate', { candidate });
+  });
+
+  socket.on('end_call', ({ to }) => {
+    if (users[to]?.socketId) io.to(users[to].socketId).emit('call_ended');
+  });
+
+  socket.on('disconnect', () => {
+    if (socket.username && users[socket.username]) {
+      users[socket.username].online = false;
+      users[socket.username].lastSeen = 'был(а) в ' + new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      io.emit('users_list', Object.values(users));
+    }
+  });
 });
 
-app.post('/api/messages/delete', (req, res) => {
-    const { chatId, messageId } = req.body;
-    if (db.messages[chatId]) db.messages[chatId] = db.messages[chatId].filter(m => m.id !== messageId);
-    res.json({ success: true });
-});
-
-// АДМИНКА
-app.get('/api/admin/logs/:token', (req, res) => {
-    if (req.params.token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Нет доступа' });
-    res.json(db.logs);
-});
-
-app.post('/api/admin/give-stars', (req, res) => {
-    const { adminToken, targetEmail, amount } = req.body;
-    if (adminToken !== ADMIN_TOKEN) return res.status(403).json({ error: 'Не Дуров' });
-    if (db.users[targetEmail]) { db.users[targetEmail].stars += parseInt(amount); res.json({ success: true }); }
-    else res.status(404).json({ error: 'Нет юзера' });
-});
-
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
-app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
-
-server.listen(PORT, () => console.log(`Server started on ${PORT}`));
+server.listen(PORT, () => console.log(`MolotGram running on ${PORT}`));
