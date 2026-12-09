@@ -8,18 +8,23 @@
         :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --success: #22c55e; --danger: #ef4444; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); height: 100vh; display: flex; }
+        
         #sidebar { width: 250px; background: var(--panel); border-right: 1px solid var(--border); padding: 20px; }
         .logo { font-size: 20px; font-weight: 800; margin-bottom: 30px; color: var(--accent); }
+        
         #main { flex: 1; padding: 30px; display: flex; flex-direction: column; overflow: hidden; }
         .header { display: flex; justify-content: space-between; margin-bottom: 20px; }
+        
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
         .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
         input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: white; margin-bottom: 10px; }
         .btn { width: 100%; padding: 12px; border-radius: 8px; border: none; background: var(--accent); color: white; font-weight: bold; cursor: pointer; }
+        
         #logs-container { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; overflow-y: auto; font-family: monospace; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
         .log { padding: 8px; border-radius: 6px; background: rgba(0,0,0,0.2); border-left: 3px solid var(--accent); }
         .log-time { color: var(--muted); font-size: 11px; margin-right: 10px; }
         .log-user { color: var(--accent); font-weight: bold; }
+        
         .hidden { display: none !important; }
     </style>
 </head>
@@ -36,6 +41,7 @@
                 <h2 style="text-align: center; margin-bottom: 15px;">Вход</h2>
                 <input type="password" id="admin-token" placeholder="Секретный ключ">
                 <button class="btn" onclick="login()">Войти</button>
+                <div id="auth-err" style="color: var(--danger); margin-top: 10px; text-align: center; font-size: 13px;"></div>
             </div>
         </div>
 
@@ -43,20 +49,25 @@
         <div id="admin-content" class="hidden" style="display: flex; flex-direction: column; height: 100%;">
             <div class="header">
                 <h1>Мониторинг</h1>
-                <div style="color: var(--success); font-weight: bold;">● LIVE</div>
+                <div style="color: var(--success); font-weight: bold; display: flex; align-items: center; gap: 5px;">
+                    <div style="width: 8px; height: 8px; background: var(--success); border-radius: 50%;"></div> LIVE
+                </div>
             </div>
             
             <div class="grid">
                 <div class="card">
-                    <h3>💰 Начислить звезды</h3>
+                    <h3 style="margin-bottom: 10px;">💰 Начислить звезды</h3>
                     <input type="email" id="target-email" placeholder="Email юзера">
-                    <input type="number" id="amount" placeholder="Кол-во">
+                    <input type="number" id="amount" placeholder="Кол-во звезд">
                     <button class="btn" onclick="giveStars()">Начислить</button>
                     <div id="star-result" style="margin-top: 10px; font-size: 13px;"></div>
                 </div>
                 <div class="card">
-                    <h3>📊 Статистика</h3>
-                    <p>Система работает стабильно.</p>
+                    <h3 style="margin-bottom: 10px;">📊 Система</h3>
+                    <p style="color: var(--muted); font-size: 14px; line-height: 1.5;">
+                        Здесь отображаются все действия пользователей в твоем приложении. 
+                        Если кто-то зайдет или напишет сообщение — ты увидишь это в логах ниже.
+                    </p>
                 </div>
             </div>
 
@@ -70,19 +81,27 @@
 
         function login() {
             token = document.getElementById('admin-token').value;
-            if (token !== "SuperSecretMolotKey123") return alert("Неверный ключ!");
-            
+            if (token !== "SuperSecretMolotKey123") {
+                document.getElementById('auth-err').innerText = "Неверный ключ!";
+                return;
+            }
             document.getElementById('auth-screen').style.display = 'none';
             document.getElementById('admin-content').classList.remove('hidden');
             setInterval(fetchLogs, 2000);
+            fetchLogs();
         }
 
         async function fetchLogs() {
             try {
                 const res = await fetch(`${API}/api/admin/logs/${token}`);
+                if (!res.ok) return;
                 const logs = await res.json();
-                
                 const container = document.getElementById('logs-container');
+                
+                if (logs.length === 0) {
+                    container.innerHTML = '<div style="color: var(--muted); text-align: center; margin-top: 20px;">Пока нет событий...</div>';
+                    return;
+                }
                 container.innerHTML = logs.reverse().map(l => `
                     <div class="log">
                         <span class="log-time">[${new Date(l.timestamp).toLocaleTimeString()}]</span>
@@ -93,20 +112,37 @@
         }
 
         async function giveStars() {
-            const email = document.getElementById('target-email').value;
+            const email = document.getElementById('target-email').value.trim();
             const amount = document.getElementById('amount').value;
-            const res = await fetch(`${API}/api/admin/give-stars`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ adminToken: token, targetEmail: email, amount })
-            });
-            const data = await res.json();
-            const el = document.getElementById('star-result');
-            if(data.success) {
-                el.style.color = "#22c55e";
-                el.innerText = `Успешно! +${amount} ⭐`;
-            } else {
-                el.style.color = "#ef4444";
-                el.innerText = data.error;
+            const resultEl = document.getElementById('star-result');
+            
+            if (!email || !amount) {
+                resultEl.style.color = "var(--danger)";
+                resultEl.innerText = "Заполните все поля!";
+                return;
+            }
+            resultEl.style.color = "var(--muted)";
+            resultEl.innerText = "Отправка...";
+
+            try {
+                const res = await fetch(`${API}/api/admin/give-stars`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ adminToken: token, targetEmail: email, amount: amount })
+                });
+                const data = await res.json();
+                
+                if(data.success) {
+                    resultEl.style.color = "var(--success)";
+                    resultEl.innerText = `Успешно начислено ${amount} ⭐`;
+                    document.getElementById('target-email').value = '';
+                    document.getElementById('amount').value = '';
+                } else {
+                    resultEl.style.color = "var(--danger)";
+                    resultEl.innerText = data.error || "Пользователь не найден";
+                }
+            } catch(e) {
+                resultEl.style.color = "var(--danger)";
+                resultEl.innerText = "Ошибка сети";
             }
         }
     </script>
