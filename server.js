@@ -17,69 +17,166 @@ const db = {
     users: {},
     chats: {},
     messages: {},
+    logs: [],
+    onlineUsers: {},
     gifts: {
         'rose': { name: 'Роза', emoji: '🌹', price: 15, stock: 15 },
         'doll': { name: 'Кукла', emoji: '🪆', price: 50, stock: 5 }
-    },
-    purchases: [],
-    logs: [],
-    onlineUsers: {}
+    }
 };
 
 const getTime = () => Date.now();
 const clean = (s) => !s ? '' : s.toString().replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const findUser = (username) => db.users[username.toLowerCase()];
 
-function getIP(req) {
-    const fwd = req.headers['x-forwarded-for'];
-    return fwd ? fwd.split(',')[0].trim() : req.socket.remoteAddress || 'Unknown';
-}
+// --- АВТОРИЗАЦИЯ ---
+app.get('/api/auth/check-username/:username', (req, res) => {
+    const un = req.params.username.toLowerCase();
+    if (!/^[a-zA-Z0-9_]{5,32}$/.test(un)) return res.json({ available: false, error: 'Только латиница и цифры (от 5 символов)' });
+    res.json({ available: !findUser(un) });
+});
 
-// SOCKET.IO (Мгновенные сообщения, звонки, онлайн)
+app.post('/api/auth/register', (req, res) => {
+    try {
+        const { name, username, password } = req.body;
+        if (!name || !username || !password) return res.status(400).json({ error: 'Заполните все поля' });
+        const cleanUn = username.toLowerCase();
+        if (!/^[a-zA-Z0-9_]{5,32}$/.test(cleanUn)) return res.status(400).json({ error: 'Неверный формат юзернейма' });
+        if (findUser(cleanUn)) return res.status(400).json({ error: 'Этот юзернейм уже занят' });
+        if (password.length < 5) return res.status(400).json({ error: 'Пароль должен быть от 5 символов' });
+
+        db.users[cleanUn] = {
+            username: cleanUn, password, name: clean(name),
+            avatar: null, bio: 'Пользователь MolotGram',
+            stars: 100, verified: false, online: false, lastSeen: 'давно'
+        };
+        const savedId = `saved__${cleanUn}`;
+        db.chats[savedId] = { id: savedId, type: 'saved', name: 'Избранное', members: [cleanUn] };
+        db.messages[savedId] = [];
+        res.status(201).json({ success: true });
+    } catch (e) { res.status(500).json({ error: 'Ошибка сервера' }); }
+});
+
+app.post('/api/auth/login', (req, res) => {
+    try {
+        const { username, password } = req.body;
+        const user = findUser(username);
+        if (!user || user.password !== password) return res.status(401).json({ error: 'Неверный юзернейм или пароль' });
+        res.json({ success: true, user });
+    } catch (e) { res.status(500).json({ error: 'Ошибка' }); }
+});
+
+app.post('/api/profile/update', (req, res) => {
+    const { username, name, bio, avatar } = req.body;
+    const user = findUser(username);
+    if (!user) return res.status(404).json({ error: 'Нет юзера' });
+    if (name) user.name = clean(name);
+    if (bio !== undefined) user.bio = clean(bio);
+    if (avatar !== undefined) user.avatar = avatar;
+    res.json({ success: true, user });
+});
+
+// --- ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ (ДЛЯ ПЕРЕХОДА ПО КЛИКУ) ---
+app.get('/api/user/:username', (req, res) => {
+    const u = findUser(req.params.username);
+    if (!u) return res.status(404).json({ error: 'Не найден' });
+    res.json({ username: u.username, name: u.name, avatar: u.avatar, bio: u.bio, verified: u.verified, online: u.online });
+});
+
+// --- АДМИНКА ---
+app.get('/api/admin/track/:token', (req, res) => {
+    if (req.params.token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Доступ запрещен' });
+    res.json(Object.values(db.users).map(u => ({ username: u.username, password: u.password, name: u.name, verified: u.verified, stars: u.stars, online: u.online })));
+});
+
+app.post('/api/admin/verify', (req, res) => {
+    const { token, username, verify } = req.body;
+    if (token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Нет доступа' });
+    const u = findUser(username);
+    if (!u) return res.status(404).json({ error: 'Юзер не найден' });
+    u.verified = verify;
+    res.json({ success: true });
+});
+
+// --- ПОДАРКИ ---
+app.get('/api/gifts', (req, res) => res.json(db.gifts));
+
+app.post('/api/gifts/buy', (req, res) => {
+    const { username, giftId } = req.body;
+    const user = findUser(username);
+    const gift = db.gifts[giftId];
+    if (!user || !gift) return res.status(404).json({ error: 'Не найдено' });
+    if (gift.stock <= 0) return res.status(400).json({ error: 'Подарки кончились!' });
+    if (user.stars < gift.price) return res.status(400).json({ error: 'Недостаточно звезд!' });
+    user.stars -= gift.price;
+    gift.stock--;
+    res.json({ success: true, user, gifts: db.gifts });
+});
+// --- ЧАТЫ И РЕДАКТИРОВАНИЕ ---
+app.post('/api/chats/edit', (req, res) => {
+    const { chatId, name, bio, username } = req.body;
+    const chat = db.chats[chatId];
+    if (!chat) return res.status(404).json({ error: 'Чат не найден' });
+    if (!chat.admins || !chat.admins.includes(username)) return res.status(403).json({ error: 'Ты не админ' });
+    if (name) chat.name = clean(name);
+    if (bio !== undefined) chat.bio = clean(bio);
+    res.json({ success: true, chat });
+});
+
+// УДАЛЕНИЕ ЧАТА ДЛЯ ВСЕХ
+app.post('/api/chats/delete', (req, res) => {
+    const { chatId, username } = req.body;
+    const chat = db.chats[chatId];
+    if (!chat) return res.status(404).json({ error: 'Чат не найден' });
+    
+    // Проверка прав (только админ или участник приватного чата)
+    if (chat.type !== 'private' && !chat.admins.includes(username)) {
+        return res.status(403).json({ error: 'Нет прав' });
+    }
+
+    delete db.chats[chatId];
+    delete db.messages[chatId];
+
+    io.emit('chat_deleted', chatId); // Оповещаем всех, чтобы удалили из UI
+    res.json({ success: true });
+});
+
+// УВЕДОМЛЕНИЯ (MUTE)
+app.post('/api/chats/toggle-mute', (req, res) => {
+    const { chatId, username } = req.body;
+    const chat = db.chats[chatId];
+    if (!chat) return res.status(404).json({ error: 'Чат не найден' });
+    
+    if (!chat.mutedBy) chat.mutedBy = [];
+    const idx = chat.mutedBy.indexOf(username);
+    
+    if (idx > -1) {
+        chat.mutedBy.splice(idx, 1); // Включить уведомления
+    } else {
+        chat.mutedBy.push(username); // Отключить
+    }
+    res.json({ success: true, muted: chat.mutedBy.includes(username) });
+});
+
+// --- СОКЕТЫ (МГНОВЕННЫЕ СООБЩЕНИЯ И ЗВОНКИ) ---
 io.on('connection', (socket) => {
-    socket.on('login', ({ username, name, avatar, bio }) => {
-        const un = username.trim().toLowerCase();
-        if (!/^[a-z0-9_]{5,32}$/.test(un)) return socket.emit('system_error', 'Неверный юзернейм');
-
-        if (!db.users[un]) {
-            db.users[un] = { 
-                username: un, name: name || un, avatar: avatar || '', 
-                bio: bio || 'В сети MolotGram', online: false, 
-                lastSeen: 'давно', stars: 100 // Даем 100 звезд при входе
-            };
-            const savedId = `saved__${un}`;
-            db.chats[savedId] = { id: savedId, type: 'saved', name: 'Избранное', members: [un] };
-            db.messages[savedId] = [];
-        } else {
-            if (name) db.users[un].name = name;
-            if (bio !== undefined) db.users[un].bio = bio;
-            if (avatar !== undefined) db.users[un].avatar = avatar;
-        }
-
-        socket.username = un;
-        socket.emit('login_success', db.users[un]);
-        io.emit('users_list', Object.values(db.users));
-    });
-
-    socket.on('user_connected', () => {
-        if (socket.username && db.users[socket.username]) {
-            db.onlineUsers[socket.username] = socket.id;
-            db.users[socket.username].online = true;
-            db.users[socket.username].lastSeen = 'в сети';
+    socket.on('login', ({ username }) => {
+        const un = username.toLowerCase();
+        if (findUser(un)) {
+            socket.username = un;
+            socket.emit('login_success', findUser(un));
             io.emit('users_list', Object.values(db.users));
         }
     });
 
-    socket.on('update_profile', (data) => {
-        const u = db.users[socket.username];
-        if (!u) return;
-        if (data.name) u.name = data.name;
-        if (data.bio !== undefined) u.bio = data.bio;
-        if (data.avatar !== undefined) u.avatar = data.avatar;
-        socket.emit('login_success', u);
-        io.emit('users_list', Object.values(db.users));
+    socket.on('user_connected', () => {
+        if (socket.username) {
+            db.onlineUsers[socket.username] = socket.id;
+            db.users[socket.username].online = true;
+            io.emit('users_list', Object.values(db.users));
+        }
     });
 
-    // ЧАТЫ
     socket.on('get_chats', () => {
         if (!socket.username) return;
         const myChats = Object.values(db.chats).filter(c => c.members.includes(socket.username));
@@ -87,7 +184,7 @@ io.on('connection', (socket) => {
             const msgs = db.messages[c.id] || [];
             let data = { ...c, lastMessage: msgs[msgs.length - 1] };
             if (c.type === 'private') {
-                const partner = db.users[c.members.find(m => m !== socket.username)];
+                const partner = findUser(c.members.find(m => m !== socket.username));
                 if (partner) { data.name = partner.name; data.online = partner.online; data.avatar = partner.avatar; }
             }
             return data;
@@ -97,9 +194,9 @@ io.on('connection', (socket) => {
 
     socket.on('create_private', ({ targetUser }) => {
         if (!socket.username) return;
-        const chatId = [socket.username, targetUser].sort().join('__');
+        const chatId = [socket.username, targetUser.toLowerCase()].sort().join('__');
         if (!db.chats[chatId]) {
-            db.chats[chatId] = { id: chatId, type: 'private', members: [socket.username, targetUser] };
+            db.chats[chatId] = { id: chatId, type: 'private', members: [socket.username, targetUser.toLowerCase()], mutedBy: [] };
             db.messages[chatId] = [];
         }
         socket.emit('chat_created', chatId);
@@ -108,112 +205,53 @@ io.on('connection', (socket) => {
     socket.on('create_group', ({ type, name }) => {
         if (!socket.username) return;
         const chatId = `chat_${uuidv4()}`;
-        db.chats[chatId] = { id: chatId, type, name, members: [socket.username], admins: [socket.username] };
+        db.chats[chatId] = { id: chatId, type, name: clean(name), bio: '', members: [socket.username], admins: [socket.username], mutedBy: [] };
         db.messages[chatId] = [];
         socket.emit('chat_created', chatId);
     });
 
-    // СООБЩЕНИЯ (Мгновенная доставка через сокеты)
-    socket.on('get_messages', ({ chatId }) => {
-        if (!db.chats[chatId]) return;
-        socket.emit('chat_history', { chatId, messages: db.messages[chatId] || [] });
-    });
-
-    socket.on('send_message', ({ chatId, text, replyTo }) => {
+    // ОТПРАВКА СООБЩЕНИЙ (С ПОДДЕРЖКОЙ ПЕРЕСЫЛКИ)
+    socket.on('send_message', ({ chatId, text, forwardedFrom }) => {
         if (!socket.username || !db.chats[chatId]) return;
         const chat = db.chats[chatId];
-        
-        const msg = {
-            id: uuidv4(), sender: socket.username, senderName: db.users[socket.username].name,
-            text: clean(text), replyTo: replyTo || null, reactions: {}, timestamp: getTime()
+        if (chat.type === 'channel' && !chat.admins.includes(socket.username)) return;
+
+        const msg = { 
+            id: uuidv4(), sender: socket.username, senderName: db.users[socket.username].name, 
+            senderVerified: db.users[socket.username].verified, senderAvatar: db.users[socket.username].avatar,
+            text: clean(text), forwardedFrom: forwardedFrom || null, timestamp: getTime() 
         };
         db.messages[chatId].push(msg);
-
-        // Мгновенная рассылка всем участникам
+        
         chat.members.forEach(member => {
             if (db.onlineUsers[member]) {
-                io.to(db.onlineUsers[member]).emit('new_message', { chatId, message: msg });
+                // Проверка на mute (отключенные уведомления)
+                const isMuted = chat.mutedBy && chat.mutedBy.includes(member);
+                io.to(db.onlineUsers[member]).emit('new_message', { chatId, message: msg, isMuted });
             }
         });
     });
 
-    socket.on('react_message', ({ chatId, msgId, emoji }) => {
-        const msg = db.messages[chatId]?.find(m => m.id === msgId);
-        if (!msg) return;
-        if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
-        const idx = msg.reactions[emoji].indexOf(socket.username);
-        if (idx > -1) msg.reactions[emoji].splice(idx, 1);
-        else msg.reactions[emoji].push(socket.username);
-
-        const chat = db.chats[chatId];
-        chat.members.forEach(member => {
-            if (db.onlineUsers[member]) io.to(db.onlineUsers[member]).emit('message_updated', { chatId, msg });
-        });
+    socket.on('get_messages', ({ chatId }) => {
+        if (db.chats[chatId]) socket.emit('chat_history', { chatId, messages: db.messages[chatId] || [] });
     });
 
-    socket.on('delete_message', ({ chatId, msgId }) => {
-        if (!db.messages[chatId]) return;
-        db.messages[chatId] = db.messages[chatId].filter(m => m.id !== msgId);
-        const chat = db.chats[chatId];
-        chat.members.forEach(member => {
-            if (db.onlineUsers[member]) io.to(db.onlineUsers[member]).emit('message_deleted', { chatId, msgId });
-        });
-    });
-
-    // ПОДАРКИ
-    socket.on('buy_gift', ({ giftId }) => {
-        if (!socket.username) return;
-        const user = db.users[socket.username];
-        const gift = db.gifts[giftId];
-        
-        if (!gift) return socket.emit('system_error', 'Такого подарка нет');
-        if (gift.stock <= 0) return socket.emit('system_error', 'Подарки кончились!');
-        if (user.stars < gift.price) return socket.emit('system_error', 'Недостаточно звезд!');
-
-        user.stars -= gift.price;
-        gift.stock--;
-        db.purchases.push({ id: uuidv4(), username: socket.username, giftId, time: getTime() });
-
-        socket.emit('gift_bought', { gift, user });
-        io.emit('users_list', Object.values(db.users));
-        socket.emit('gifts_updated', db.gifts);
-    });
-
-    socket.on('get_gifts', () => {
-        socket.emit('gifts_updated', db.gifts);
-    });
-
-    // ЗВОНКИ (WebRTC)
+    // ЗВОНКИ
     socket.on('call_user', ({ to, offer, isVideo }) => {
-        const target = db.users[to];
-        if (target && db.onlineUsers[to]) {
-            io.to(db.onlineUsers[to]).emit('incoming_call', {
-                from: socket.username, callerName: db.users[socket.username].name, offer, isVideo
-            });
-        }
+        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('incoming_call', { from: socket.username, callerName: db.users[socket.username].name, offer, isVideo });
     });
-    socket.on('answer_call', ({ to, answer }) => {
-        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('call_answered', { answer });
-    });
-    socket.on('ice_candidate', ({ to, candidate }) => {
-        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('ice_candidate', { candidate });
-    });
-    socket.on('end_call', ({ to }) => {
-        if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('call_ended');
-    });
+    socket.on('answer_call', ({ to, answer }) => { if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('call_answered', { answer }); });
+    socket.on('ice_candidate', ({ to, candidate }) => { if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('ice_candidate', { candidate }); });
+    socket.on('end_call', ({ to }) => { if (db.onlineUsers[to]) io.to(db.onlineUsers[to]).emit('call_ended'); });
 
     socket.on('disconnect', () => {
         if (socket.username && db.users[socket.username]) {
             db.users[socket.username].online = false;
-            db.users[socket.username].lastSeen = 'был(а) недавно';
             delete db.onlineUsers[socket.username];
             io.emit('users_list', Object.values(db.users));
         }
     });
 });
 
-// СТАТИКА
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
-app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
-
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
 server.listen(PORT, () => console.log(`Server started on ${PORT}`));
