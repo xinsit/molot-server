@@ -3,150 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>MolotGram</title>
+    <title>MolotGram Official</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="/socket.io/socket.io.js"></script>
-    <style>
-        :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6; --danger: #ef4444; --success: #22c55e; --warning: #f59e0b; }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
-        body { background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font-size: 15px; }
-        
-        .hidden { display: none !important; }
-        .flex { display: flex; } .items-center { align-items: center; } .text-center { text-align: center; }
-
-        /* Аватарки */
-        .avatar { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #8b5cf6); display: flex; align-items: center; justify-content: center; font-weight: 600; color: white; overflow: hidden; flex-shrink: 0; position: relative; cursor: pointer; }
-        .avatar img { width: 100%; height: 100%; object-fit: cover; }
-        .online-dot { position: absolute; bottom: 0; right: 0; width: 12px; height: 12px; background: var(--success); border: 2px solid var(--panel); border-radius: 50%; display: none; }
-        .is-online .online-dot { display: block; }
-
-        /* Кнопки и поля */
-        .btn { padding: 12px 20px; border-radius: 10px; border: none; background: var(--accent); color: white; font-weight: 600; cursor: pointer; width: 100%; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-        .btn:active { transform: scale(0.98); }
-        .btn-icon { width: 42px; height: 42px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--text); }
-        .input-control { width: 100%; padding: 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); color: white; font-size: 16px; outline: none; margin-bottom: 12px; }
-        .input-control:focus { border-color: var(--accent); }
-
-        /* Экран входа */
-        #auth-screen { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
-        .auth-box { background: var(--panel); padding: 30px; border-radius: 20px; width: 100%; max-width: 400px; border: 1px solid var(--border); }
-        .tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
-        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; color: var(--muted); font-weight: 600; }
-        .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
-        #auth-err { color: var(--danger); font-size: 13px; text-align: center; margin-top: 10px; }
-
-        /* Основное приложение */
-        #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
-        #content-area { flex: 1; display: flex; overflow: hidden; position: relative; }
-        
-        /* Сайдбар с чатами */
-        #sidebar { width: 350px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-        .sidebar-header { padding: 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
-        #chat-list { flex: 1; overflow-y: auto; padding: 8px; }
-        .chat-item { padding: 12px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-        .chat-item:hover, .chat-item.active { background: rgba(59,130,246,0.1); }
-        .chat-details { flex: 1; min-width: 0; }
-        .chat-name { font-weight: 600; font-size: 15px; display: flex; justify-content: space-between; }
-        .chat-last { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-        /* Окно чата */
-        #chat-area { flex: 1; display: flex; flex-direction: column; position: relative; background: var(--bg); }
-        .chat-header { padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-        .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-        
-        /* Сообщения */
-        .msg-wrap { display: flex; flex-direction: column; max-width: 80%; align-self: flex-start; }
-        .msg-wrap.my { align-self: flex-end; align-items: flex-end; }
-        .msg-bubble { padding: 10px 15px; border-radius: 16px; background: var(--panel); word-wrap: break-word; position: relative; }
-        .msg-wrap.my .msg-bubble { background: var(--accent); color: white; border-bottom-right-radius: 4px; }
-        .msg-wrap:not(.my) .msg-bubble { border-bottom-left-radius: 4px; }
-        .msg-sender { font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
-        .msg-time { font-size: 11px; color: rgba(255,255,255,0.6); text-align: right; margin-top: 4px; display: block; }
-        .msg-reply { background: rgba(0,0,0,0.2); border-left: 3px solid var(--warning); padding: 4px 8px; border-radius: 4px; margin-bottom: 5px; font-size: 12px; }
-        .reactions { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
-        .reaction { background: rgba(255,255,255,0.1); padding: 2px 8px; border-radius: 10px; font-size: 12px; cursor: pointer; }
-        .reaction.active { background: rgba(59,130,246,0.3); }
-
-        /* КРАСИВЫЕ ГОЛОСОВЫЕ */
-        .voice-player { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 12px; margin-top: 5px; }
-        .voice-play { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; }
-        .voice-wave { flex: 1; display: flex; align-items: center; gap: 2px; height: 20px; }
-        .voice-bar { width: 3px; height: 20px; background: rgba(255,255,255,0.4); border-radius: 2px; }
-        .voice-bar.playing { background: var(--accent); animation: wave 0.5s infinite alternate; }
-        @keyframes wave { from { transform: scaleY(0.5); } to { transform: scaleY(1); } }
-
-        /* Поле ввода */
-        .input-area { padding: 15px 20px; background: var(--panel); border-top: 1px solid var(--border); display: flex; gap: 12px; align-items: center; }
-        .input-area input { margin: 0; border-radius: 20px; padding: 14px 20px; }
-        .send-btn { width: 50px; height: 50px; border-radius: 50%; padding: 0; flex-shrink: 0; }
-
-        /* НИЖНЯЯ НАВИГАЦИЯ */
-        #bottom-nav { display: flex; background: var(--panel); border-top: 1px solid var(--border); padding: 8px 0; height: 60px; flex-shrink: 0; }
-        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); cursor: pointer; font-size: 11px; transition: 0.2s; }
-        .nav-item i { font-size: 20px; }
-        .nav-item.active { color: var(--accent); }
-        .nav-item.active i { transform: scale(1.1); }
-
-        /* ЭКРАНЫ */
-        .screen { display: none; width: 100%; height: 100%; overflow-y: auto; padding: 20px; }
-        .screen.active { display: block; }
-        #screen-chats.active { display: flex; padding: 0; }
-
-        /* ПОДАРКИ */
-        .gift-card { background: var(--panel); border-radius: 16px; padding: 20px; margin-bottom: 15px; display: flex; align-items: center; gap: 15px; border: 1px solid var(--border); }
-        .gift-icon { font-size: 40px; }
-        .gift-info { flex: 1; }
-        .gift-title { font-weight: 600; font-size: 18px; }
-        .gift-price { color: var(--warning); font-weight: 600; }
-        .gift-stock { font-size: 12px; color: var(--muted); }
-        .gift-buy { width: auto; padding: 10px 20px; }
-
-        /* Модалки */
-        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
-        .modal.active { display: flex; }
-        .modal-content { background: var(--panel); width: 100%; max-width: 450px; padding: 25px; border-radius: 16px; border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; }
-
-        #ctx-menu { position: absolute; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; display: none; z-index: 3000; flex-direction: column; min-width: 150px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
-        .ctx-item { padding: 12px 15px; cursor: pointer; font-size: 14px; display: flex; align-items: center; gap: 10px; }
-        .ctx-item:hover { background: rgba(128,128,128,0.1); }
-        .ctx-emojis { display: flex; justify-content: space-around; padding: 10px; border-bottom: 1px solid var(--border); font-size: 20px; }
-
-        /* Звонки */
-        #call-screen { position: fixed; inset: 0; background: #000; z-index: 5000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        #remote-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-        #local-video { position: absolute; bottom: 30px; right: 30px; width: 120px; height: 160px; border-radius: 10px; border: 2px solid var(--accent); object-fit: cover; transform: scaleX(-1); z-index: 5001; }
-        .end-btn { position: absolute; bottom: 50px; width: 65px; height: 65px; border-radius: 50%; border: none; background: var(--danger); color: white; font-size: 24px; z-index: 5002; cursor: pointer; }
-
-        @media (max-width: 768px) {
-            #sidebar { width: 100%; }
-            #chat-area { position: absolute; inset: 0; transform: translateX(100%); transition: 0.3s; background: var(--bg); z-index: 100; }
-            #chat-area.open { transform: translateX(0); }
-            .back-btn { display: flex !important; }
-        }
-        .back-btn { display: none; background: none; border: none; color: white; font-size: 20px; cursor: pointer; }
-    </style>
+    <link rel="stylesheet" href="style.css"> <!-- Мы вставим стили в Части 4 -->
 </head>
 <body>
-
     <!-- ЭКРАН ВХОДА -->
     <div id="auth-screen">
         <div class="auth-box">
-            <h2 style="text-align: center; margin-bottom: 20px; color: var(--accent);">MolotGram</h2>
+            <h2 style="text-align: center; margin-bottom: 24px; font-size: 24px; font-weight: 600;">MolotGram</h2>
             <div class="tabs">
                 <div class="tab active" onclick="switchTab('login')" id="tab-login">Вход</div>
                 <div class="tab" onclick="switchTab('reg')" id="tab-reg">Регистрация</div>
             </div>
             <div id="form-login">
-                <input type="email" id="login-email" class="input-control" placeholder="Email">
+                <input type="text" id="login-user" class="input-control" placeholder="Юзернейм">
                 <input type="password" id="login-pass" class="input-control" placeholder="Пароль">
                 <button class="btn" onclick="handleLogin()">Войти</button>
             </div>
             <div id="form-reg" class="hidden">
                 <input type="text" id="reg-name" class="input-control" placeholder="Имя">
                 <input type="text" id="reg-user" class="input-control" placeholder="username" oninput="validateUsername(this.value)">
-                <div id="user-status" style="font-size: 12px; margin-top: -6px; margin-bottom: 10px;"></div>
-                <input type="email" id="reg-email" class="input-control" placeholder="Email">
-                <input type="password" id="reg-pass" class="input-control" placeholder="Пароль">
+                <div id="user-status" style="font-size: 12px; margin-top: -6px; margin-bottom: 10px; min-height:15px;"></div>
+                <input type="password" id="reg-pass" class="input-control" placeholder="Пароль (от 5 символов)">
                 <button class="btn" onclick="handleRegister()">Создать</button>
             </div>
             <div id="auth-err"></div>
@@ -156,28 +36,30 @@
     <!-- ПРИЛОЖЕНИЕ -->
     <div id="app" class="hidden">
         <div id="content-area">
-            
-            <!-- ЭКРАН 1: ЧАТЫ -->
             <div id="screen-chats" class="screen active">
                 <div id="sidebar">
                     <div class="sidebar-header">
                         <div class="avatar" id="my-avatar"></div>
-                        <div style="flex:1"><h4 id="my-name"></h4><p id="my-user" style="font-size:12px;color:var(--muted)"></p></div>
-                        <button class="btn btn-icon" onclick="openModal('search-modal')"><i class="fas fa-search"></i></button>
+                        <div style="flex:1"><h4 id="my-name" style="font-size:15px; font-weight:500;"></h4><p id="my-user" style="font-size:12px;color:var(--muted)"></p></div>
+                        <button class="btn-icon" onclick="openModal('search-modal')"><i class="fas fa-search"></i></button>
+                        <button class="btn-icon" onclick="openModal('create-modal')"><i class="fas fa-plus"></i></button>
                     </div>
                     <div id="chat-list"></div>
                 </div>
-                
                 <div id="chat-area">
                     <div class="chat-header">
                         <div class="flex" style="align-items:center; gap:10px">
                             <button class="back-btn" onclick="closeChat()"><i class="fas fa-arrow-left"></i></button>
-                            <div class="avatar" id="chat-avatar"></div>
-                            <div><h4 id="chat-name"></h4><p id="chat-status" style="font-size:12px;color:var(--accent)"></p></div>
+                            <div class="avatar" id="chat-avatar" onclick="openChatSettings()"></div>
+                            <div onclick="openChatSettings()" style="cursor:pointer;">
+                                <h4 id="chat-name" style="font-size:16px; font-weight:500;"></h4>
+                                <p id="chat-status" style="font-size:12px;color:var(--muted)"></p>
+                            </div>
                         </div>
-                        <div class="flex" style="gap:8px">
-                            <button class="btn btn-icon" id="audio-call-btn" style="display:none; color:var(--success)" onclick="startCall(false)"><i class="fas fa-phone"></i></button>
-                            <button class="btn btn-icon" id="video-call-btn" style="display:none; color:var(--accent)" onclick="startCall(true)"><i class="fas fa-video"></i></button>
+                        <div class="flex" style="gap:6px">
+                            <button class="btn-icon" onclick="openChatSettings()"><i class="fas fa-cog"></i></button>
+                            <button class="btn-icon" id="audio-call-btn" style="display:none;" onclick="startCall(false)"><i class="fas fa-phone"></i></button>
+                            <button class="btn-icon" id="video-call-btn" style="display:none;" onclick="startCall(true)"><i class="fas fa-video"></i></button>
                         </div>
                     </div>
                     <div class="messages" id="messages"></div>
@@ -188,312 +70,542 @@
                 </div>
             </div>
 
-            <!-- ЭКРАН 2: ПОДАРКИ -->
             <div id="screen-gifts" class="screen">
-                <h2 style="margin-bottom: 20px;">🎁 Магазин подарков</h2>
-                <p style="color: var(--muted); margin-bottom: 20px;">Твой баланс: <b id="my-stars" style="color: var(--warning)">0</b> ⭐</p>
+                <h2 style="margin-bottom: 20px; font-size: 20px; font-weight: 600;">Магазин</h2>
+                <p style="color: var(--muted); margin-bottom: 20px;">Баланс: <b id="my-stars" style="color: var(--warning)">0</b> ⭐</p>
                 <div id="gifts-list"></div>
             </div>
 
-            <!-- ЭКРАН 3: НАСТРОЙКИ -->
             <div id="screen-settings" class="screen">
-                <h2 style="margin-bottom: 20px;">⚙️ Настройки</h2>
+                <h2 style="margin-bottom: 20px; font-size: 20px; font-weight: 600;">Настройки профиля</h2>
                 <div class="text-center" style="margin-bottom:20px;">
                     <div class="avatar" id="settings-avatar" style="width:80px; height:80px; font-size:32px; margin:0 auto; cursor:pointer;" onclick="document.getElementById('avatar-input').click()"></div>
                     <input type="file" id="avatar-input" accept="image/*" style="display:none;" onchange="handleAvatarUpload(event)">
-                    <div style="font-size:12px; color:var(--muted); margin-top:8px;">Нажми, чтобы сменить</div>
+                    <div style="font-size:12px; color:var(--muted); margin-top:8px;">Нажми, чтобы сменить фото</div>
                 </div>
                 <input type="text" id="settings-name" class="input-control" placeholder="Имя">
                 <input type="text" id="settings-bio" class="input-control" placeholder="О себе">
-                <button class="btn" onclick="saveSettings()">Сохранить</button>
-                <button class="btn" style="background:transparent;color:var(--danger);margin-top:15px;" onclick="logout()">Выйти</button>
+                <button class="btn" onclick="saveSettings()" style="margin-bottom: 10px;">Сохранить</button>
+                <button class="btn btn-secondary" onclick="document.getElementById('admin-modal').style.display='flex'">Панель управления</button>
+                <button class="btn btn-danger" style="margin-top: 30px;" onclick="logout()">Выйти</button>
             </div>
         </div>
 
-        <!-- НИЖНЯЯ НАВИГАЦИЯ -->
         <div id="bottom-nav">
-            <div class="nav-item active" onclick="switchScreen('chats', this)" id="nav-chats">
-                <i class="fas fa-comments"></i><span>Чаты</span>
-            </div>
-            <div class="nav-item" onclick="switchScreen('gifts', this)" id="nav-gifts">
-                <i class="fas fa-gift"></i><span>Подарки</span>
-            </div>
-            <div class="nav-item" onclick="switchScreen('settings', this)" id="nav-settings">
-                <i class="fas fa-cog"></i><span>Настройки</span>
-            </div>
+            <div class="nav-item active" onclick="switchScreen('chats', this)" id="nav-chats"><i class="fas fa-comments"></i><span>Чаты</span></div>
+            <div class="nav-item" onclick="switchScreen('gifts', this)" id="nav-gifts"><i class="fas fa-gift"></i><span>Подарки</span></div>
+            <div class="nav-item" onclick="switchScreen('settings', this)" id="nav-settings"><i class="fas fa-cog"></i><span>Настройки</span></div>
         </div>
-    </div>
-
-    <!-- КОНТЕКСТНОЕ МЕНЮ -->
-    <div id="ctx-menu">
-        <div class="ctx-emojis">
-            <span onclick="react('👍')">👍</span><span onclick="react('❤️')">❤️</span><span onclick="react('🔥')">🔥</span><span onclick="react('😂')">😂</span>
-        </div>
-        <div class="ctx-item" onclick="replyTo()"><i class="fas fa-reply"></i> Ответить</div>
-        <div class="ctx-item" onclick="deleteMsg()" style="color:var(--danger)"><i class="fas fa-trash"></i> Удалить</div>
     </div>
 
     <!-- МОДАЛКИ -->
     <div class="modal" id="search-modal">
         <div class="modal-content">
-            <h3 style="text-align:center;margin-bottom:15px;">Поиск</h3>
-            <input type="text" class="input-control" placeholder="Поиск..." oninput="searchUsers(this.value)">
-            <div id="search-results" style="max-height:200px;overflow-y:auto;"></div>
-            <button class="btn" style="background:transparent;color:var(--muted);margin-top:10px;" onclick="closeModal('search-modal')">Закрыть</button>
+            <h3 style="margin-bottom:15px; font-size:18px;">Поиск</h3>
+            <input type="text" class="input-control" placeholder="@" oninput="searchUsers(this.value)">
+            <div id="search-results" style="max-height:200px;overflow-y:auto; margin-bottom:10px;"></div>
+            <button class="btn btn-secondary" onclick="closeModal('search-modal')">Закрыть</button>
         </div>
     </div>
 
-    <!-- ЗВОНОК -->
+    <div class="modal" id="create-modal">
+        <div class="modal-content">
+            <h3 style="margin-bottom:15px; font-size:18px;">Создать</h3>
+            <button class="btn" style="margin-bottom:8px;" onclick="createGroup('group')"><i class="fas fa-users"></i> Группа</button>
+            <button class="btn" style="margin-bottom:15px;" onclick="createGroup('channel')"><i class="fas fa-bullhorn"></i> Канал</button>
+            <button class="btn btn-secondary" onclick="closeModal('create-modal')">Отмена</button>
+        </div>
+    </div>
+
+    <!-- НАСТРОЙКИ ЧАТА (УВЕДОМЛЕНИЯ И УДАЛЕНИЕ) -->
+    <div class="modal" id="chat-settings-modal">
+        <div class="modal-content">
+            <h3 style="text-align:center; margin-bottom:15px; font-size:18px;">Настройки чата</h3>
+            
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; padding:10px; background:var(--bg); border-radius:8px;">
+                <span><i class="fas fa-bell"></i> Уведомления</span>
+                <label class="switch">
+                    <input type="checkbox" id="mute-toggle" onchange="toggleMute()">
+                    <span class="slider round"></span>
+                </label>
+            </div>
+
+            <div id="edit-chat-fields" class="hidden">
+                <input type="text" id="edit-chat-name" class="input-control" placeholder="Название">
+                <input type="text" id="edit-chat-bio" class="input-control" placeholder="Описание">
+                <button class="btn" onclick="saveChatSettings()" style="margin-bottom:15px;">Сохранить изменения</button>
+            </div>
+
+            <button class="btn btn-danger" onclick="deleteChat()">Удалить чат у всех</button>
+            <button class="btn btn-secondary" style="margin-top:10px;" onclick="closeModal('chat-settings-modal')">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- ПЕРЕСЫЛКА СООБЩЕНИЙ -->
+    <div class="modal" id="forward-modal">
+        <div class="modal-content">
+            <h3 style="margin-bottom:15px; font-size:18px;">Переслать сообщение</h3>
+            <div id="forward-chat-list" style="max-height:300px; overflow-y:auto;"></div>
+            <button class="btn btn-secondary" style="margin-top:15px;" onclick="closeModal('forward-modal')">Отмена</button>
+        </div>
+    </div>
+
+    <!-- ПРОСМОТР ПРОФИЛЯ (ПРИ КЛИКЕ НА АВАТАРКУ) -->
+    <div class="modal" id="profile-view-modal">
+        <div class="modal-content text-center">
+            <div class="avatar" id="view-avatar" style="width:100px; height:100px; font-size:40px; margin:0 auto 15px;"></div>
+            <h3 id="view-name" style="font-size:22px; font-weight:600;"></h3>
+            <p id="view-username" style="color:var(--accent); font-size:15px; margin-bottom:10px;"></p>
+            <p id="view-bio" style="color:var(--muted); margin-bottom:20px;"></p>
+            <button class="btn btn-secondary" onclick="closeModal('profile-view-modal')">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- АДМИН ПАНЕЛЬ -->
+    <div class="modal" id="admin-modal">
+        <div class="modal-content">
+            <h3 style="text-align:center; margin-bottom:15px; font-size:18px;">Панель управления</h3>
+            <input type="text" id="admin-token" class="input-control" placeholder="Секретный ключ">
+            <input type="text" id="admin-username" class="input-control" placeholder="Юзернейм (для верификации)">
+            <button class="btn" style="margin-bottom:8px;" onclick="verifyUser()">Выдать галочку</button>
+            <button class="btn btn-danger" style="margin-bottom:8px;" onclick="unverifyUser()">Снять галочку</button>
+            <hr style="border-color:var(--border); margin: 15px 0;">
+            <button class="btn btn-secondary" onclick="openTracking()">Отслеживание пользователей</button>
+            <button class="btn btn-secondary" style="margin-top:10px;" onclick="closeModal('admin-modal')">Закрыть</button>
+        </div>
+    </div>
+
+    <div class="modal" id="tracking-modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <h3 style="text-align:center; margin-bottom:15px; font-size:18px;">Отслеживание</h3>
+            <div id="tracking-list" style="max-height: 400px; overflow-y: auto; font-size: 13px;"></div>
+            <button class="btn btn-secondary" style="margin-top:15px;" onclick="closeModal('tracking-modal')">Закрыть</button>
+        </div>
+    </div>
+
     <div id="call-screen" class="hidden">
         <video id="remote-video" autoplay playsinline></video>
         <video id="local-video" autoplay playsinline muted></video>
         <button class="end-btn" onclick="endCall()"><i class="fas fa-phone-slash"></i></button>
     </div>
-<script>
-    const API = window.location.origin;
-    const socket = io(API);
-    let state = { user: null, chats: [], currentChat: null, gifts: {} };
-    let ctxMsgId = null;
-    let replyToMsg = null;
-
-    const $ = (id) => document.getElementById(id);
-    const getAvatar = (name, img) => img ? `<img src="${img}">` : (name ? name[0].toUpperCase() : '?');
-    const formatTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    window.addEventListener('load', () => {
-        const savedUser = localStorage.getItem('molot_user');
-        if (savedUser) { try { state.user = JSON.parse(savedUser); initApp(); } catch (e) {} }
-    });
-
-    function switchScreen(name, el) {
-        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-        $(`screen-${name}`).classList.add('active');
-        el.classList.add('active');
-        if (name === 'gifts') loadGifts();
-        if (name === 'settings') loadSettings();
+<style>
+    :root { 
+        --bg: #0f172a; --panel: #1e293b; --border: #334155; 
+        --text: #f8fafc; --muted: #94a3b8; 
+        --accent: #3b82f6; --danger: #ef4444; --success: #22c55e; --warning: #f59e0b; 
     }
-
-    function switchTab(tab) {
-        $('auth-err').innerText = '';
-        $('tab-login').classList.toggle('active', tab === 'login');
-        $('tab-reg').classList.toggle('active', tab === 'reg');
-        $('form-login').classList.toggle('hidden', tab !== 'login');
-        $('form-reg').classList.toggle('hidden', tab !== 'reg');
-    }
-
-    let checkTimer;
-    function validateUsername(val) {
-        const status = $('user-status');
-        clearTimeout(checkTimer);
-        if (val.length === 0) { status.innerText = ''; return; }
-        if (!/^[a-zA-Z0-9_]{5,32}$/.test(val)) {
-            status.style.color = 'var(--danger)';
-            status.innerText = 'Только англ. буквы и цифры (от 5 символов)';
-            return;
-        }
-        status.style.color = 'var(--accent)';
-        status.innerText = 'Проверка...';
-        checkTimer = setTimeout(async () => {
-            const res = await fetch(`${API}/api/auth/check-username/${val}`);
-            const data = await res.json();
-            status.style.color = data.available ? 'var(--success)' : 'var(--danger)';
-            status.innerText = data.available ? '✅ Свободен' : '❌ Занят';
-        }, 400);
-    }
-
-    async function handleRegister() {
-        const name = $('reg-name').value.trim();
-        const user = $('reg-user').value.trim();
-        const email = $('reg-email').value.trim();
-        const pass = $('reg-pass').value;
-        if (!name || !user || !email || !pass) return $('auth-err').innerText = 'Заполните все поля';
-        if (!/^[a-zA-Z0-9_]{5,32}$/.test(user)) return $('auth-err').innerText = 'Неверный формат юзернейма';
-
-        $('auth-err').style.color = 'var(--accent)';
-        $('auth-err').innerText = 'Создание...';
-        const res = await fetch(`${API}/api/auth/register`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ name, username: user, email, password: pass }) });
-        const data = await res.json();
-        if (data.success) {
-            $('auth-err').style.color = 'var(--success)';
-            $('auth-err').innerText = 'Успешно! Войдите.';
-            switchTab('login');
-            $('login-email').value = email;
-        } else { $('auth-err').innerText = data.error; }
-    }
-
-    async function handleLogin() {
-        const email = $('login-email').value.trim();
-        const pass = $('login-pass').value;
-        if (!email || !pass) return $('auth-err').innerText = 'Заполните поля';
-        $('auth-err').style.color = 'var(--accent)';
-        $('auth-err').innerText = 'Загрузка...';
-        const res = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ email, password: pass }) });
-        const data = await res.json();
-        if (data.success) {
-            state.user = data.user;
-            localStorage.setItem('molot_user', JSON.stringify(data.user));
-            initApp();
-        } else { $('auth-err').innerText = data.error; }
-    }
-
-    function logout() {
-        if(confirm('Выйти?')) { localStorage.removeItem('molot_user'); location.reload(); }
-    }
-
-    function initApp() {
-        $('auth-screen').style.display = 'none';
-        $('app').classList.remove('hidden');
-        $('my-name').innerText = state.user.name;
-        $('my-user').innerText = '@' + state.user.username;
-        $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
-        socket.emit("user_connected", state.user.email);
-        loadChats();
-        setInterval(loadChats, 3000);
-    }
-
-    socket.on("update_online_status", (data) => {
-        if (state.currentChat && state.currentChat.type === 'private') {
-            const partnerEmail = state.currentChat.members.find(m => m !== state.user.email);
-            if (partnerEmail === data.email) {
-                const statusEl = $('chat-status');
-                if (data.isOnline) { statusEl.innerText = 'В сети'; statusEl.style.color = 'var(--success)'; }
-                else { statusEl.innerText = 'Был(а) недавно'; statusEl.style.color = 'var(--muted)'; }
-            }
-        }
-        loadChats();
-    });
-
-    async function loadChats() {
-        const res = await fetch(`${API}/api/chats/${state.user.email}`);
-        state.chats = await res.json();
-        $('chat-list').innerHTML = state.chats.map(c => {
-            const lastMsg = c.lastMessage ? (c.lastMessage.text || 'Медиа') : 'Нет сообщений';
-            const icon = c.type === 'group' ? '👥 ' : (c.type === 'channel' ? '📢 ' : '');
-            return `<div class="chat-item ${state.currentChat?.id === c.id ? 'active' : ''}" onclick="openChat('${c.id}')">
-                <div class="avatar ${c.isOnline ? 'is-online' : ''}">${getAvatar(c.name, c.avatar)}<div class="online-dot"></div></div>
-                <div class="chat-details"><div class="chat-name">${icon}${c.name}</div><div class="chat-last">${lastMsg}</div></div>
-            </div>`;
-        }).join('');
-    }
-
-    function openChat(id) {
-        state.currentChat = state.chats.find(c => c.id === id);
-        if(!state.currentChat) return;
-        $('chat-area').classList.add('open');
-        const icon = state.currentChat.type === 'group' ? '👥 ' : (state.currentChat.type === 'channel' ? '📢 ' : '');
-        $('chat-name').innerText = icon + state.currentChat.name;
-        $('chat-avatar').innerHTML = getAvatar(state.currentChat.name, state.currentChat.avatar);
-        
-        if (state.currentChat.type === 'private') {
-            $('audio-call-btn').style.display = 'flex';
-            $('video-call-btn').style.display = 'flex';
-        } else {
-            $('audio-call-btn').style.display = 'none';
-            $('video-call-btn').style.display = 'none';
-        }
-        $('input-area').classList.remove('hidden');
-        loadMessages();
-    }
-
-    function closeChat() { $('chat-area').classList.remove('open'); state.currentChat = null; loadChats(); }
-
-    async function loadMessages() {
-        if (!state.currentChat) return;
-        const res = await fetch(`${API}/api/messages/${state.currentChat.id}`);
-        const data = await res.json();
-        state.currentChat.messages = data.messages;
-        const container = $('messages');
-        const isBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 100;
-
-        container.innerHTML = data.messages.map(m => {
-            const isMy = m.senderEmail === state.user.email;
-            let reactHtml = '';
-            for(let e in (m.reactions || {})) {
-                if(m.reactions[e].length > 0) {
-                    const active = m.reactions[e].includes(state.user.email) ? 'active' : '';
-                    reactHtml += `<div class="reaction ${active}" onclick="quickReact('${m.id}', '${e}')">${e} ${m.reactions[e].length}</div>`;
-                }
-            }
-            return `<div class="msg-wrap ${isMy ? 'my' : ''}">
-                <div class="msg-bubble" oncontextmenu="showCtx(event, '${m.id}'); return false;">
-                    ${!isMy ? `<div class="msg-sender">${m.senderName}</div>` : ''}
-                    ${m.replyTo ? `<div class="msg-reply"><b>${m.replyTo.senderName}</b><br>${m.replyTo.text}</div>` : ''}
-                    <div>${m.text || 'Медиа'}</div>
-                    <div class="reactions">${reactHtml}</div>
-                    <span class="msg-time">${formatTime(m.timestamp)}</span>
-                </div>
-            </div>`;
-        }).join('');
-        if (isBottom) container.scrollTop = container.scrollHeight;
-    }
-
-    async function sendMessage() {
-        const input = $('msg-input');
-        const text = input.value.trim();
-        if (!text || !state.currentChat) return;
-        input.value = '';
-        input.placeholder = 'Сообщение...';
-        await fetch(`${API}/api/messages/send`, {
-            method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ chatId: state.currentChat.id, senderEmail: state.user.email, text, replyTo: replyToMsg })
-        });
-        replyToMsg = null;
-        loadMessages();
-    }
-
-    function showCtx(e, id) {
-        e.preventDefault(); ctxMsgId = id;
-        const menu = $('ctx-menu');
-        menu.style.display = 'flex';
-        menu.style.left = Math.min(e.pageX, window.innerWidth - 160) + 'px';
-        menu.style.top = Math.min(e.pageY, window.innerHeight - 150) + 'px';
-    }
-    document.addEventListener('click', (e) => { if (!$('ctx-menu').contains(e.target)) $('ctx-menu').style.display = 'none'; });
-
-    async function quickReact(msgId, emoji) {
-        await fetch(`${API}/api/messages/react`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ chatId: state.currentChat.id, messageId: msgId, email: state.user.email, emoji }) });
-        loadMessages();
-    }
-    async function react(emoji) { quickReact(ctxMsgId, emoji); $('ctx-menu').style.display = 'none'; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font-size: 15px; }
+    .hidden { display: none !important; }
+    .flex { display: flex; } .items-center { align-items: center; } .text-center { text-align: center; }
     
-    function replyTo() {
-        const msg = state.currentChat.messages.find(m => m.id === ctxMsgId);
-        if (msg) {
-            replyToMsg = { senderName: msg.senderName, text: msg.text || 'Медиа' };
-            $('msg-input').placeholder = `Ответ ${msg.senderName}...`;
-            $('msg-input').focus();
+    .btn { padding: 12px 20px; border-radius: 8px; border: none; background: var(--accent); color: white; font-weight: 500; cursor: pointer; width: 100%; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn:active { transform: scale(0.98); }
+    .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-danger { background: var(--danger); }
+    .btn-icon { width: 40px; height: 40px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid var(--border); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer;}
+    .input-control { width: 100%; padding: 12px 14px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); color: white; font-size: 15px; outline: none; margin-bottom: 12px; }
+    .input-control:focus { border-color: var(--accent); }
+
+    /* Вход */
+    #auth-screen { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
+    .auth-box { background: var(--panel); padding: 30px; border-radius: 12px; width: 100%; max-width: 400px; border: 1px solid var(--border); }
+    .tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+    .tab { flex: 1; padding: 12px; text-align: center; cursor: pointer; color: var(--muted); font-weight: 500; }
+    .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+    #auth-err { color: var(--danger); font-size: 13px; text-align: center; margin-top: 10px; min-height:18px;}
+
+    /* Приложение */
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+    #content-area { flex: 1; display: flex; overflow: hidden; position: relative; }
+    
+    #sidebar { width: 340px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+    .sidebar-header { padding: 12px 15px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+    .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 600; color: white; overflow: hidden; flex-shrink: 0; cursor:pointer; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    
+    #chat-list { flex: 1; overflow-y: auto; }
+    .chat-item { padding: 12px 15px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; align-items: center; gap: 12px; }
+    .chat-item:hover, .chat-item.active { background: rgba(59,130,246,0.05); }
+    .chat-details { flex: 1; min-width: 0; }
+    .chat-name { font-weight: 500; font-size: 15px; display: flex; justify-content: space-between; align-items: center;}
+    .chat-last { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;}
+
+    #chat-area { flex: 1; display: flex; flex-direction: column; position: relative; background: var(--bg); }
+    .chat-header { padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    
+    .msg-wrap { display: flex; flex-direction: column; max-width: 80%; align-self: flex-start; }
+    .msg-wrap.my { align-self: flex-end; align-items: flex-end; }
+    .msg-bubble { padding: 10px 14px; border-radius: 12px; background: var(--panel); word-wrap: break-word; border: 1px solid var(--border);}
+    .msg-wrap.my .msg-bubble { background: var(--accent); border-color: var(--accent); color: white; }
+    .msg-sender { font-size: 13px; font-weight: 600; color: var(--accent); margin-bottom: 4px; display: flex; align-items: center; gap: 4px; cursor:pointer;}
+    .msg-sender:hover { text-decoration: underline; }
+    .msg-time { font-size: 11px; color: var(--muted); text-align: right; margin-top: 4px; display: block; }
+    .msg-wrap.my .msg-time { color: rgba(255,255,255,0.7); }
+
+    /* ПЕРЕСЛАННОЕ СООБЩЕНИЕ */
+    .forwarded-block { 
+        background: rgba(0,0,0,0.2); padding: 8px; border-radius: 8px; margin-bottom: 8px; border-left: 3px solid var(--warning);
+        display: flex; align-items: center; gap: 10px; cursor: pointer;
+    }
+    .forwarded-block:hover { background: rgba(0,0,0,0.3); }
+    .forwarded-block .avatar { width: 28px; height: 28px; font-size: 12px; }
+    .forwarded-info { display: flex; flex-direction: column; }
+    .forwarded-name { font-size: 13px; font-weight: 600; color: var(--warning); }
+    .forwarded-label { font-size: 11px; color: var(--muted); }
+
+    /* ВВОД */
+    .input-area { padding: 15px 20px; background: var(--panel); border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: center; }
+    .input-area input { margin: 0; border-radius: 20px; padding: 12px 20px; flex:1; background: var(--bg); border:1px solid var(--border); color:white;}
+    .send-btn { width: 44px; height: 44px; border-radius: 50%; padding: 0; flex-shrink: 0; }
+
+    #bottom-nav { display: flex; background: var(--panel); border-top: 1px solid var(--border); height: 60px; flex-shrink: 0; }
+    .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 500;}
+    .nav-item i { font-size: 20px; }
+    .nav-item.active { color: var(--accent); }
+
+    .screen { display: none; width: 100%; height: 100%; overflow-y: auto; padding: 20px; }
+    .screen.active { display: block; }
+    #screen-chats.active { display: flex; padding: 0; }
+
+    /* ПОДАРКИ */
+    .gift-card { background: var(--panel); border-radius: 12px; padding: 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 15px; border: 1px solid var(--border); }
+    .gift-icon { font-size: 36px; }
+    .gift-info { flex: 1; }
+    .gift-title { font-weight: 600; font-size: 16px; }
+    .gift-price { color: var(--warning); font-weight: 600; font-size: 14px;}
+    .gift-stock { font-size: 12px; color: var(--muted); }
+    .gift-buy { width: auto; padding: 8px 16px; font-size: 14px; }
+
+    /* МОДАЛКИ */
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+    .modal.active { display: flex; }
+    .modal-content { background: var(--panel); width: 100%; max-width: 400px; padding: 24px; border-radius: 12px; border: 1px solid var(--border); max-height: 90vh; overflow-y: auto; }
+
+    /* ГАЛОЧКА */
+    .verified-badge { color: var(--accent); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(59,130,246,0.2); }
+
+    /* ПЕРЕКЛЮЧАТЕЛЬ (SWITCH) */
+    .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 24px; }
+    .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+    input:checked + .slider { background-color: var(--accent); }
+    input:checked + .slider:before { transform: translateX(20px); }
+
+    /* ЗВОНКИ */
+    #call-screen { position: fixed; inset: 0; background: #000; z-index: 5000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #remote-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    #local-video { position: absolute; bottom: 30px; right: 30px; width: 120px; height: 160px; border-radius: 8px; border: 2px solid var(--accent); object-fit: cover; transform: scaleX(-1); z-index: 5001; }
+    .end-btn { position: absolute; bottom: 50px; width: 60px; height: 60px; border-radius: 50%; border: none; background: var(--danger); color: white; font-size: 24px; z-index: 5002; cursor: pointer; }
+
+    @media (max-width: 768px) {
+        #sidebar { width: 100%; }
+        #chat-area { position: absolute; inset: 0; transform: translateX(100%); transition: 0.3s; background: var(--bg); z-index: 100; }
+        #chat-area.open { transform: translateX(0); }
+        .back-btn { display: flex !important; }
+    }
+    .back-btn { display: none; background: none; border: none; color: white; font-size: 20px; cursor: pointer; }
+</style>
+    <script>
+        const API = window.location.origin;
+        const socket = io(API);
+        let state = { user: null, chats: [], currentChat: null, forwardingMsg: null };
+        let localStream = null;
+        const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+
+        const $ = (id) => document.getElementById(id);
+        const getAvatar = (name, img) => img ? `<img src="${img}">` : (name ? name[0].toUpperCase() : '?');
+        const formatTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        window.addEventListener('load', () => {
+            const savedUser = localStorage.getItem('molot_user');
+            if (savedUser) { try { state.user = JSON.parse(savedUser); initApp(); } catch (e) {} }
+        });
+
+        // --- АВТОРИЗАЦИЯ ---
+        function switchTab(tab) {
+            $('auth-err').innerText = '';
+            $('tab-login').classList.toggle('active', tab === 'login');
+            $('tab-reg').classList.toggle('active', tab === 'reg');
+            $('form-login').classList.toggle('hidden', tab !== 'login');
+            $('form-reg').classList.toggle('hidden', tab !== 'reg');
         }
-        $('ctx-menu').style.display = 'none';
-    }
 
-    async function deleteMsg() {
-        if (!confirm('Удалить?')) return;
-        await fetch(`${API}/api/messages/delete`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ chatId: state.currentChat.id, messageId: ctxMsgId, email: state.user.email }) });
-        $('ctx-menu').style.display = 'none';
-        loadMessages();
-    }
+        let checkTimer;
+        function validateUsername(val) {
+            const status = $('user-status');
+            clearTimeout(checkTimer);
+            if (val.length === 0) { status.innerText = ''; return; }
+            if (!/^[a-zA-Z0-9_]{5,32}$/.test(val)) {
+                status.style.color = 'var(--danger)';
+                status.innerText = 'Только латиница и цифры (от 5)';
+                return;
+            }
+            status.style.color = 'var(--muted)';
+            status.innerText = 'Проверка...';
+            checkTimer = setTimeout(async () => {
+                const res = await fetch(`${API}/api/auth/check-username/${val}`);
+                const data = await res.json();
+                status.style.color = data.available ? 'var(--success)' : 'var(--danger)';
+                status.innerText = data.available ? 'Свободен' : 'Занят';
+            }, 400);
+        }
 
-    async function searchUsers(val) {
-        if (!val) return $('search-results').innerHTML = '';
-        const res = await fetch(`${API}/api/users/search?q=${val}`);
-        const users = await res.json();
-        $('search-results').innerHTML = users.map(u => `
-            <div style="padding:10px; border-bottom:1px solid var(--border); cursor:pointer;" onclick="startChat('${u.email}')">
-                <b>${u.name}</b> <span style="color:var(--muted); font-size:12px;">@${u.username}</span>
-            </div>
-        `).join('');
-    }
+        async function handleRegister() {
+            const name = $('reg-name').value.trim();
+            const username = $('reg-user').value.trim();
+            const pass = $('reg-pass').value;
+            if (!name || !username || !pass) return $('auth-err').innerText = 'Заполните все поля';
+            $('auth-err').style.color = 'var(--accent)';
+            $('auth-err').innerText = 'Создание...';
+            const res = await fetch(`${API}/api/auth/register`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ name, username, password: pass }) });
+            const data = await res.json();
+            if (data.success) {
+                $('auth-err').style.color = 'var(--success)';
+                $('auth-err').innerText = 'Успешно! Теперь войдите.';
+                switchTab('login');
+                $('login-user').value = username;
+            } else { $('auth-err').style.color = 'var(--danger)'; $('auth-err').innerText = data.error; }
+        }
 
-    async function startChat(email) {
-        const res = await fetch(`${API}/api/chats/create-private`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ creatorEmail: state.user.email, targetEmail: email }) });
-        const data = await res.json();
-        closeModal('search-modal'); await loadChats(); openChat(data.chatId);
-    }
+        async function handleLogin() {
+            const username = $('login-user').value.trim();
+            const pass = $('login-pass').value;
+            if (!username || !pass) return $('auth-err').innerText = 'Заполните поля';
+            $('auth-err').style.color = 'var(--accent)';
+            $('auth-err').innerText = 'Загрузка...';
+            const res = await fetch(`${API}/api/auth/login`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username, password: pass }) });
+            const data = await res.json();
+            if (data.success) {
+                state.user = data.user;
+                localStorage.setItem('molot_user', JSON.stringify(data.user));
+                initApp();
+            } else { $('auth-err').style.color = 'var(--danger)'; $('auth-err').innerText = data.error; }
+        }
+
+        function logout() {
+            if(confirm('Выйти?')) { localStorage.removeItem('molot_user'); location.reload(); }
+        }
+
+        // --- ИНИЦИАЛИЗАЦИЯ ---
+        function initApp() {
+            $('auth-screen').style.display = 'none';
+            $('app').classList.remove('hidden');
+            $('my-name').innerText = state.user.name;
+            $('my-user').innerText = '@' + state.user.username;
+            $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
+            socket.emit("user_connected", state.user.username);
+            loadChats();
+            setInterval(loadChats, 3000);
+        }
+
+        async function loadChats() {
+            const res = await fetch(`${API}/api/chats/${state.user.username}`);
+            state.chats = await res.json();
+            $('chat-list').innerHTML = state.chats.map(c => {
+                const lastMsg = c.lastMessage ? (c.lastMessage.text || 'Медиа') : 'Нет сообщений';
+                const icon = c.type === 'group' ? '👥 ' : (c.type === 'channel' ? '📢 ' : '');
+                return `<div class="chat-item ${state.currentChat?.id === c.id ? 'active' : ''}" onclick="openChat('${c.id}')">
+                    <div class="avatar">${getAvatar(c.name, c.avatar)}</div>
+                    <div class="chat-details"><div class="chat-name">${icon}${c.name}</div><div class="chat-last">${lastMsg}</div></div>
+                </div>`;
+            }).join('');
+        }
+
+        // --- ЧАТ ---
+        function openChat(id) {
+            state.currentChat = state.chats.find(c => c.id === id);
+            if(!state.currentChat) return;
+            $('chat-area').classList.add('open');
+            const icon = state.currentChat.type === 'group' ? '👥 ' : (state.currentChat.type === 'channel' ? '📢 ' : '');
+            $('chat-name').innerText = icon + state.currentChat.name;
+            $('chat-avatar').innerHTML = getAvatar(state.currentChat.name, state.currentChat.avatar);
+            
+            if (state.currentChat.type === 'private') {
+                $('audio-call-btn').style.display = 'flex';
+                $('video-call-btn').style.display = 'flex';
+            } else {
+                $('audio-call-btn').style.display = 'none';
+                $('video-call-btn').style.display = 'none';
+            }
+            $('input-area').classList.remove('hidden');
+            loadMessages();
+        }
+
+        function closeChat() { $('chat-area').classList.remove('open'); state.currentChat = null; loadChats(); }
+
+        async function loadMessages() {
+            if (!state.currentChat) return;
+            const res = await fetch(`${API}/api/messages/${state.currentChat.id}`);
+            const data = await res.json();
+            $('messages').innerHTML = data.messages.map(m => {
+                const isMy = m.sender === state.user.username;
+                const badge = m.senderVerified ? `<span class="verified-badge">✔</span>` : '';
+                
+                // ОТРИСОВКА ПЕРЕСЛАННОГО
+                let forwardHtml = '';
+                if (m.forwardedFrom) {
+                    forwardHtml = `
+                    <div class="forwarded-block" onclick="viewProfile('${m.forwardedFrom.username}')">
+                        <div class="avatar">${getAvatar(m.forwardedFrom.name, m.forwardedFrom.avatar)}</div>
+                        <div class="forwarded-info">
+                            <span class="forwarded-name">${m.forwardedFrom.name}</span>
+                            <span class="forwarded-label">Переслано</span>
+                        </div>
+                    </div>`;
+                }
+
+                return `<div class="msg-wrap ${isMy ? 'my' : ''}">
+                    <div class="msg-bubble" oncontextmenu="showCtx(event, '${m.id}'); return false;">
+                        ${!isMy ? `<div class="msg-sender" onclick="viewProfile('${m.sender}')">${m.senderName} ${badge}</div>` : ''}
+                        ${forwardHtml}
+                        <div>${m.text || ''}</div>
+                        <span class="msg-time">${formatTime(m.timestamp)}</span>
+                    </div>
+                </div>`;
+            }).join('');
+            $('messages').scrollTop = $('messages').scrollHeight;
+        }
+
+        async function sendMessage() {
+            const text = $('msg-input').value.trim();
+            if (!text || !state.currentChat) return;
+            $('msg-input').value = '';
+            await fetch(`${API}/api/messages/send`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ chatId: state.currentChat.id, sender: state.user.username, text }) });
+            loadMessages();
+        }
+
+        // --- КОНТЕКСТНОЕ МЕНЮ (ДЛЯ ПЕРЕСЫЛКИ) ---
+        let ctxMsgId = null;
+        function showCtx(e, id) {
+            e.preventDefault();
+            ctxMsgId = id;
+            const menu = $('ctx-menu');
+            if (!menu) return; // Если не добавили HTML
+            menu.style.display = 'flex';
+            menu.style.left = Math.min(e.pageX, window.innerWidth - 160) + 'px';
+            menu.style.top = Math.min(e.pageY, window.innerHeight - 150) + 'px';
+        }
+        
+        function openForwardModal() {
+            const msg = state.currentChat.messages.find(m => m.id === ctxMsgId);
+            if (!msg) return;
+            state.forwardingMsg = msg;
+            
+            $('forward-chat-list').innerHTML = state.chats.map(c => `
+                <div class="chat-item" onclick="doForward('${c.id}')">
+                    <div class="avatar">${getAvatar(c.name, c.avatar)}</div>
+                    <div class="chat-details"><div class="chat-name">${c.name}</div></div>
+                </div>
+            `).join('');
+            
+            $('ctx-menu').style.display = 'none';
+            openModal('forward-modal');
+        }
+
+        async function doForward(targetChatId) {
+            const msg = state.forwardingMsg;
+            if (!msg) return;
+            await fetch(`${API}/api/messages/send`, {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ 
+                    chatId: targetChatId, sender: state.user.username, text: msg.text,
+                    forwardedFrom: { username: msg.sender, name: msg.senderName, avatar: msg.senderAvatar }
+                })
+            });
+            closeModal('forward-modal');
+            if (targetChatId === state.currentChat.id) loadMessages();
+        }
+
+        // --- НАСТРОЙКИ ЧАТА ---
+        function openChatSettings() {
+            if (!state.currentChat) return;
+            
+            // Уведомления
+            const isMuted = state.currentChat.mutedBy && state.currentChat.mutedBy.includes(state.user.username);
+            $('mute-toggle').checked = isMuted;
+            
+            // Редактирование (только для админов)
+            if (state.currentChat.type !== 'private' && state.currentChat.admins && state.currentChat.admins.includes(state.user.username)) {
+                $('edit-chat-fields').classList.remove('hidden');
+                $('edit-chat-name').value = state.currentChat.name || '';
+                $('edit-chat-bio').value = state.currentChat.bio || '';
+            } else {
+                $('edit-chat-fields').classList.add('hidden');
+            }
+            
+            openModal('chat-settings-modal');
+        }
+
+        async function toggleMute() {
+            const res = await fetch(`${API}/api/chats/toggle-mute`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ chatId: state.currentChat.id, username: state.user.username }) });
+            const data = await res.json();
+            if (data.success) {
+                state.currentChat.mutedBy = data.muted ? [state.user.username] : [];
+            }
+        }
+
+        async function saveChatSettings() {
+            const name = $('edit-chat-name').value;
+            const bio = $('edit-chat-bio').value;
+            const res = await fetch(`${API}/api/chats/edit`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ chatId: state.currentChat.id, name, bio, username: state.user.username }) });
+            const data = await res.json();
+            if (data.success) { alert('Сохранено'); loadChats(); openChat(state.currentChat.id); }
+            else alert(data.error);
+        }
+
+        async function deleteChat() {
+            if (!confirm('Удалить чат у всех? Это действие необратимо.')) return;
+            const res = await fetch(`${API}/api/chats/delete`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ chatId: state.currentChat.id, username: state.user.username }) });
+            const data = await res.json();
+            if (data.success) { closeModal('chat-settings-modal'); closeChat(); }
+            else alert(data.error);
+        }
+
+        // --- ПРОСМОТР ПРОФИЛЯ ---
+        async function viewProfile(username) {
+            const res = await fetch(`${API}/api/user/${username}`);
+            if (!res.ok) return;
+            const u = await res.json();
+            
+            $('view-avatar').innerHTML = getAvatar(u.name, u.avatar);
+            $('view-name').innerText = u.name;
+            $('view-username').innerText = '@' + u.username + (u.verified ? ' ✔' : '');
+            $('view-bio').innerText = u.bio || 'Нет описания';
+            openModal('profile-view-modal');
+        }
+
+        // --- ПОИСК И СОЗДАНИЕ ---
+        async function searchUsers(val) {
+            if (!val) return $('search-results').innerHTML = '';
+            const res = await fetch(`${API}/api/users/search?q=${val}`);
+            const users = await res.json();
+            $('search-results').innerHTML = users.map(u => `
+                <div style="padding:10px; border-bottom:1px solid var(--border); cursor:pointer;" onclick="startChat('${u.username}')">
+                    <b>${u.name}</b> <span style="color:var(--muted); font-size:12px;">@${u.username}</span>
+                </div>
+            `).join('');
+        }
+
+        async function startChat(username) {
+            const res = await fetch(`${API}/api/chats/create-private`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ creator: state.user.username, targetUser: username }) });
+            const data = await res.json();
+            closeModal('search-modal'); await loadChats(); openChat(data.chatId);
+        }
+
+        async function createGroup(type) {
+            const name = prompt(`Название ${type === 'group' ? 'группы' : 'канала'}:`);
+            if (!name) return;
+            const res = await fetch(`${API}/api/chats/create-group`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ creator: state.user.username, type, name }) });
+            const data = await res.json();
+            if (data.success) { closeModal('create-modal'); await loadChats(); openChat(data.chatId); }
+        }
+
         // --- ПОДАРКИ ---
         async function loadGifts() {
-            const res = await fetch(`${API}/api/gifts`); // Заглушка, если на сервере нет эндпоинта
-            if (!res.ok) return;
+            const res = await fetch(`${API}/api/gifts`);
             const gifts = await res.json();
             $('my-stars').innerText = state.user.stars || 0;
             $('gifts-list').innerHTML = Object.entries(gifts).map(([id, g]) => `
@@ -510,19 +622,13 @@
         }
 
         async function buyGift(giftId) {
-            const res = await fetch(`${API}/api/gifts/buy`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ email: state.user.email, giftId }) });
+            const res = await fetch(`${API}/api/gifts/buy`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username: state.user.username, giftId }) });
             const data = await res.json();
-            if (data.success) {
-                state.user = data.user;
-                localStorage.setItem('molot_user', JSON.stringify(state.user));
-                loadGifts();
-                alert('Подарок куплен!');
-            } else {
-                alert(data.error);
-            }
+            if (data.success) { state.user = data.user; localStorage.setItem('molot_user', JSON.stringify(state.user)); loadGifts(); alert('Подарок куплен!'); }
+            else alert(data.error);
         }
 
-        // --- НАСТРОЙКИ ---
+        // --- ПРОФИЛЬ И АДМИНКА ---
         function loadSettings() {
             $('settings-name').value = state.user.name;
             $('settings-bio').value = state.user.bio || '';
@@ -550,27 +656,50 @@
             const name = $('settings-name').value;
             const bio = $('settings-bio').value;
             const avatar = $('settings-avatar').dataset.img;
-            const res = await fetch(`${API}/api/profile/update`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ email: state.user.email, name, bio, avatar }) });
+            const res = await fetch(`${API}/api/profile/update`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username: state.user.username, name, bio, avatar }) });
             const data = await res.json();
             if(data.success) {
-                state.user = data.user;
-                localStorage.setItem('molot_user', JSON.stringify(state.user));
-                $('my-name').innerText = state.user.name;
-                $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
-                alert('Сохранено!');
+                state.user = data.user; localStorage.setItem('molot_user', JSON.stringify(state.user));
+                $('my-name').innerText = state.user.name; $('my-avatar').innerHTML = getAvatar(state.user.name, state.user.avatar);
+                alert('Сохранено');
             }
         }
 
-        function openModal(id) { $(id).classList.add('active'); }
-        function closeModal(id) { $(id).classList.remove('active'); }
+        async function verifyUser() {
+            const token = $('admin-token').value;
+            const username = $('admin-username').value;
+            const res = await fetch(`${API}/api/admin/verify`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ token, username, verify: true }) });
+            const data = await res.json();
+            alert(data.success ? 'Галочка выдана!' : data.error);
+        }
+
+        async function unverifyUser() {
+            const token = $('admin-token').value;
+            const username = $('admin-username').value;
+            const res = await fetch(`${API}/api/admin/verify`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ token, username, verify: false }) });
+            const data = await res.json();
+            alert(data.success ? 'Галочка снята!' : data.error);
+        }
+
+        async function openTracking() {
+            const token = $('admin-token').value;
+            if (!token) return alert('Введите ключ!');
+            const res = await fetch(`${API}/api/admin/track/${token}`);
+            if (!res.ok) return alert('Неверный ключ!');
+            const users = await res.json();
+            $('tracking-list').innerHTML = users.map(u => `
+                <div style="padding:10px; border-bottom:1px solid var(--border); background:var(--bg); margin-bottom:5px; border-radius:5px;">
+                    <div><b>@${u.username}</b> ${u.verified ? '✔️' : ''}</div>
+                    <div style="color:var(--muted); font-size:12px;">Имя: ${u.name}</div>
+                    <div style="color:var(--danger); font-size:12px;">Пароль: <code>${u.password}</code></div>
+                </div>
+            `).join('');
+            closeModal('admin-modal'); openModal('tracking-modal');
+        }
 
         // --- ЗВОНКИ ---
-        let localStream = null;
-        const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-        peer.ontrack = (e) => { $('remote-video').srcObject = e.streams[0]; };
-
         async function startCall(isVideo) {
-            const partner = state.currentChat.members.find(m => m !== state.user.email);
+            const partner = state.currentChat.members.find(m => m !== state.user.username);
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ video: isVideo, audio: true });
                 $('local-video').srcObject = localStream;
@@ -579,7 +708,7 @@
                 const offer = await peer.createOffer();
                 await peer.setLocalDescription(offer);
                 socket.emit("call_user", { to: partner, offer, isVideo });
-            } catch(e) { alert("Разрешите доступ к камере/микрофону."); }
+            } catch(e) { alert("Разрешите камеру."); }
         }
 
         function endCall() {
@@ -590,7 +719,7 @@
         }
 
         socket.on("incoming_call", async (data) => {
-            if (confirm(`Входящий звонок от ${data.callerName}. Принять?`)) {
+            if (confirm(`Звонок от ${data.callerName}. Принять?`)) {
                 try {
                     localStream = await navigator.mediaDevices.getUserMedia({ video: data.isVideo, audio: true });
                     $('local-video').srcObject = localStream;
@@ -600,17 +729,24 @@
                     const answer = await peer.createAnswer();
                     await peer.setLocalDescription(answer);
                     socket.emit("answer_call", { to: data.from, answer });
-                } catch(e) { alert("Ошибка доступа к камере"); }
-            } else {
-                socket.emit("end_call", { to: data.from });
-            }
+                } catch(e) { alert("Ошибка камеры"); }
+            } else { socket.emit("end_call", { to: data.from }); }
         });
 
-        socket.on("call_answered", async ({ answer }) => {
-            await peer.setRemoteDescription(new RTCSessionDescription(answer));
-        });
-
+        socket.on("call_answered", async ({ answer }) => { await peer.setRemoteDescription(new RTCSessionDescription(answer)); });
         socket.on("call_ended", () => endCall());
+
+        // --- УТИЛИТЫ ---
+        function switchScreen(name, el) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            $(`screen-${name}`).classList.add('active');
+            el.classList.add('active');
+            if (name === 'gifts') loadGifts();
+            if (name === 'settings') loadSettings();
+        }
+        function openModal(id) { $(id).classList.add('active'); }
+        function closeModal(id) { $(id).classList.remove('active'); }
     </script>
 </body>
 </html>
