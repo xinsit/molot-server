@@ -275,3 +275,173 @@ app.post('/api/chats/create-group', (req, res) => {
         res.status(500).json({ error: 'Ошибка' });
     }
 });
+// ==========================================
+// API: СООБЩЕНИЯ И РЕАКЦИИ
+// ==========================================
+
+// Получить сообщения
+app.get('/api/messages/:chatId', (req, res) => {
+    try {
+        const chatId = req.params.chatId;
+        const requester = req.query.email;
+        
+        if (!db.chats[chatId]) return res.status(404).json({ error: 'Чат не найден' });
+
+        const msgs = db.messages[chatId] || [];
+        
+        // Отмечаем прочитанными
+        if (requester) {
+            msgs.forEach(m => {
+                if (m.senderEmail !== requester) m.isRead = true;
+            });
+        }
+
+        res.json({ chat: db.chats[chatId], messages: msgs });
+    } catch (e) {
+        res.status(500).json({ error: 'Ошибка загрузки' });
+    }
+});
+
+// Отправить сообщение
+app.post('/api/messages/send', (req, res) => {
+    try {
+        const { chatId, senderEmail, text, type, media, replyTo } = req.body;
+        const chat = db.chats[chatId];
+        const user = findUser(senderEmail);
+
+        if (!chat || !user) return res.status(404).json({ error: 'Ошибка данных' });
+        
+        // Запрет на запись в каналы для обычных юзеров
+        if (chat.type === 'channel' && !chat.admins.includes(senderEmail)) {
+            return res.status(403).json({ error: 'В канале могут писать только админы' });
+        }
+
+        const newMessage = {
+            id: uuidv4(),
+            senderEmail: senderEmail,
+            senderName: user.name,
+            senderAvatar: user.avatar,
+            text: text ? sanitizeHTML(text) : null,
+            type: type || 'text', // text, image, voice
+            media: media || null,
+            replyTo: replyTo || null,
+            reactions: {}, // { "👍": ["email1", "email2"] }
+            timestamp: getTimestamp(),
+            isRead: false,
+            isEdited: false
+        };
+
+        if (!db.messages[chatId]) db.messages[chatId] = [];
+        db.messages[chatId].push(newMessage);
+
+        // Ограничение истории (последние 2000 сообщений)
+        if (db.messages[chatId].length > 2000) {
+            db.messages[chatId].shift();
+        }
+
+        logAction('message', `Новое сообщение в ${chatId}`, senderEmail);
+        res.status(201).json({ success: true, message: newMessage });
+    } catch (e) {
+        res.status(500).json({ error: 'Ошибка отправки' });
+    }
+});
+
+// Удалить сообщение
+app.post('/api/messages/delete', (req, res) => {
+    try {
+        const { chatId, messageId, email } = req.body;
+        const msgs = db.messages[chatId];
+        if (!msgs) return res.status(404).json({ error: 'Нет сообщений' });
+
+        const msgIndex = msgs.findIndex(m => m.id === messageId);
+        if (msgIndex === -1) return res.status(404).json({ error: 'Сообщение не найдено' });
+
+        const msg = msgs[msgIndex];
+        const chat = db.chats[chatId];
+        
+        // Удалять могут только авторы или админы чата
+        if (msg.senderEmail !== email && !chat.admins?.includes(email)) {
+            return res.status(403).json({ error: 'Нет прав' });
+        }
+
+        msgs.splice(msgIndex, 1);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: 'Ошибка удаления' });
+    }
+});
+
+// Поставить реакцию
+app.post('/api/messages/react', (req, res) => {
+    try {
+        const { chatId, messageId, email, emoji } = req.body;
+        const msgs = db.messages[chatId];
+        if (!msgs) return res.status(404).json({ error: 'Нет чата' });
+
+        const msg = msgs.find(m => m.id === messageId);
+        if (!msg) return res.status(404).json({ error: 'Нет сообщения' });
+
+        if (!msg.reactions) msg.reactions = {};
+        if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+
+        const userIndex = msg.reactions[emoji].indexOf(email);
+        if (userIndex === -1) {
+            msg.reactions[emoji].push(email); // Добавить реакцию
+        } else {
+            msg.reactions[emoji].splice(userIndex, 1); // Убрать реакцию
+            if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
+        }
+
+        res.json({ success: true, reactions: msg.reactions });
+    } catch (e) {
+        res.status(500).json({ error: 'Ошибка реакции' });
+    }
+});
+
+// ==========================================
+// API: АДМИНКА
+// ==========================================
+app.get('/api/admin/logs/:token', (req, res) => {
+    if (req.params.token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Доступ запрещен' });
+    res.json(db.logs);
+});
+
+app.get('/api/admin/users/:token', (req, res) => {
+    if (req.params.token !== ADMIN_TOKEN) return res.status(403).json({ error: 'Доступ запрещен' });
+    const safeUsers = Object.values(db.users).map(u => ({
+        email: u.email, name: u.name, username: u.username, stars: u.stars, isOnline: u.isOnline
+    }));
+    res.json(safeUsers);
+});
+
+app.post('/api/admin/give-stars', (req, res) => {
+    try {
+        const { adminToken, targetEmail, amount } = req.body;
+        if (adminToken !== ADMIN_TOKEN) return res.status(403).json({ error: 'Вы не Дуров' });
+
+        const user = findUser(targetEmail);
+        if (!user) return res.status(404).json({ error: 'Юзер не найден' });
+
+        user.stars = (user.stars || 0) + parseInt(amount);
+        logAction('admin', `Начислено ${amount} звезд`, targetEmail);
+        
+        res.json({ success: true, newBalance: user.stars });
+    } catch (e) {
+        res.status(500).json({ error: 'Ошибка' });
+    }
+});
+
+// ==========================================
+// РАЗДАЧА СТАТИКИ И ЗАПУСК
+// ==========================================
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
+app.get('/client', (req, res) => res.sendFile(path.join(__dirname, 'client.html')));
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
+
+server.listen(PORT, () => {
+    console.log(`===========================================`);
+    console.log(`[MOLOTGRAM] Server started on port ${PORT}`);
+    console.log(`[MOLOTGRAM] Admin Panel: http://localhost:${PORT}/admin`);
+    console.log(`[MOLOTGRAM] Client App: http://localhost:${PORT}/client`);
+    console.log(`===========================================`);
+});
