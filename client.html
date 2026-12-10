@@ -423,22 +423,107 @@
         loadMessages();
     }
         // --- ПОИСК И СОЗДАНИЕ ---
-        async function searchUsers(val) {
-            if (!val) return $('search-results').innerHTML = '';
-            const res = await fetch(`${API}/api/users/search?q=${val}`);
-            const users = await res.json();
-            $('search-results').innerHTML = users.map(u => `
-                <div style="padding:10px; border-bottom:1px solid var(--border); cursor:pointer;" onclick="startChat('${u.username}')">
-                    <b>${u.name}</b> <span style="color:var(--muted); font-size:12px;">@${u.username}</span>
+let searchTimeout = null;
+let searchRequestId = 0;
+
+function escapeHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+async function searchUsers(val) {
+    const container = $('search-results');
+    // убираем ведущие @ и пробелы, запрос кодируем
+    const query = (val || '').trim().replace(/^@+/, '').trim();
+
+    if (!query) {
+        clearTimeout(searchTimeout);
+        searchRequestId++;
+        container.innerHTML = '';
+        return;
+    }
+
+    clearTimeout(searchTimeout);
+    const reqId = ++searchRequestId;
+
+    searchTimeout = setTimeout(async () => {
+        try {
+            let users = [];
+
+            // 1) Основной поиск на сервере
+            try {
+                const res = await fetch(`${API}/api/users/search?q=${encodeURIComponent(query)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    users = Array.isArray(data) ? data : (data && data.users) || [];
+                }
+            } catch (e) { /* пробуем фолбэк ниже */ }
+
+            // 2) Фолбэк: точный поиск по юзернейму,
+            //    чтобы можно было найти любого зарегистрированного пользователя
+            if (!users.length) {
+                try {
+                    const r2 = await fetch(`${API}/api/user/${encodeURIComponent(query)}`);
+                    if (r2.ok) {
+                        const u = await r2.json();
+                        if (u && u.username) users = [u];
+                    }
+                } catch (e) { /* ничего */ }
+            }
+
+            if (reqId !== searchRequestId) return; // устаревший ответ
+
+            users = users.filter(u => u && u.username && u.username !== state.user.username);
+
+            if (!users.length) {
+                container.innerHTML = `<div style="padding:10px; color:var(--muted); font-size:13px;">Пользователи не найдены</div>`;
+                return;
+            }
+
+            container.innerHTML = users.map(u => `
+                <div class="search-result" data-username="${escapeHtml(u.username)}"
+                     style="padding:10px; border-bottom:1px solid var(--border); cursor:pointer; display:flex; align-items:center; gap:10px;">
+                    <div class="avatar" style="width:36px; height:36px; font-size:14px;">${getAvatar(u.name, u.avatar)}</div>
+                    <div style="min-width:0;">
+                        <b style="display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u.name || u.username)}</b>
+                        <span style="color:var(--muted); font-size:12px;">@${escapeHtml(u.username)}</span>
+                    </div>
                 </div>
             `).join('');
+        } catch (e) {
+            if (reqId !== searchRequestId) return;
+            container.innerHTML = `<div style="padding:10px; color:var(--danger); font-size:13px;">Ошибка поиска</div>`;
+        }
+    }, 250);
+}
+
+// Делегирование клика — надёжнее inline onclick со спецсимволами
+$('search-results').addEventListener('click', (e) => {
+    const item = e.target.closest('.search-result');
+    if (item) startChat(item.dataset.username);
+});
+
+async function startChat(username) {
+    if (!username) return;
+    try {
+        const res = await fetch(`${API}/api/chats/create-private`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ creator: state.user.username, targetUser: username })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(data.error || 'Не удалось открыть чат', 'error');
+            return;
         }
 
-        async function startChat(username) {
-            const res = await fetch(`${API}/api/chats/create-private`, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ creator: state.user.username, targetUser: username }) });
-            const data = await res.json();
-            closeModal('search-modal'); await loadChats(); openChat(data.chatId);
-        }
+        closeModal('search-modal');
+
+        // Переключаемся на вкладку «Чаты», если поиск открыт не оттуда
 
         async function createGroup(type) {
             const name = $('create-name').value.trim();
